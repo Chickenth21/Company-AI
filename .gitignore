@@ -1,0 +1,19 @@
+# File rác hệ điều hành
+.DS_Store
+Thumbs.db
+
+# Cấu hình dự án cục bộ của 3D Office Visualizer
+office-visualizer/.projects-registry.json
+
+# Dữ liệu phiên làm việc theo từng task (tránh làm rác lịch sử Git)
+# Nếu muốn lưu lại lịch sử BRD / Tech Spec / Report lên Git, hãy comment 2 dòng dưới đây.
+.agents/tasks/*
+!.agents/tasks/_template/
+
+# Dependencies, build & environment files
+node_modules/
+dist/
+.vite/
+*.log
+.env
+.env.*
