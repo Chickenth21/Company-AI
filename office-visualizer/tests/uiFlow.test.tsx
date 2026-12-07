@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { InspectorPanel } from '../src/components/InspectorPanel';
 import { App } from '../src/App';
 import type { TaskSnapshot, TasksPayload } from '../src/types/office';
 
@@ -163,6 +164,8 @@ describe('App UI Flows (2D Lite, Demo Mode, Gate Copy, Escalation, Empty State)'
     expect(chatList).toHaveTextContent('ĐÃ CHỐT');
     expect(chatList).toHaveTextContent('BA');
     expect(chatList).toHaveTextContent('Architect');
+    // Kiểm tra .debate-msg-content render qua ReactMarkdown (<p>)
+    expect(chatList.querySelector('.debate-msg-content p')).not.toBeNull();
 
     fireEvent.click(
       screen.getByRole('button', { name: /Phát lại cuộc họp/i })
@@ -192,5 +195,100 @@ describe('App UI Flows (2D Lite, Demo Mode, Gate Copy, Escalation, Empty State)'
     expect(screen.getByTestId('markdown-viewer')).toHaveTextContent(
       'Ngắt Mạch Vòng 3/3'
     );
+  });
+
+  it('AC-07: tab Phòng Họp render Markdown (code inline, strong, danh sách sub-bullet) không để lộ backtick thô', () => {
+    const emptyDoc = (
+      key:
+        | 'status'
+        | 'brd'
+        | 'debate_log'
+        | 'tech_spec'
+        | 'dev_handoff'
+        | 'review_report'
+        | 'test_report'
+        | 'escalation_report',
+      fileName: string
+    ) => ({
+      key,
+      fileName,
+      exists: false,
+      content: '',
+      updatedAt: null,
+    });
+
+    const task = {
+      slug: '2026-12-07-bdc-md',
+      title: 'Kiểm tra Markdown Phòng Họp',
+      flow: 'Full Flow' as const,
+      stage: 'ARCHITECT' as const,
+      gate1Approved: false,
+      gate2Approved: false,
+      loopCount: 0,
+      maxLoops: 3 as const,
+      activeRole: 'architect' as const,
+      isReworkActive: false,
+      loopLogs: [],
+      debateParticipants: ['ba' as const, 'architect' as const],
+      debateResolved: false,
+      debateMessages: [
+        {
+          id: 'm1',
+          round: 1,
+          role: 'architect' as const,
+          kind: 'Phản biện',
+          content:
+            'Đã kiểm tra **ưu tiên** trong `kpi.test.js`:\n- Ý 1: Giữ nguyên API\n- Ý 2: Không đổi schema',
+          isConsensus: false,
+        },
+      ],
+      documents: {
+        status: emptyDoc('status', 'status.md'),
+        brd: emptyDoc('brd', '01-brd.md'),
+        debate_log: emptyDoc('debate_log', '01b-debate-log.md'),
+        tech_spec: emptyDoc('tech_spec', '02-tech-spec.md'),
+        dev_handoff: emptyDoc('dev_handoff', '02b-dev-handoff.md'),
+        review_report: emptyDoc('review_report', '03-review-report.md'),
+        test_report: emptyDoc('test_report', '04-test-report.md'),
+        escalation_report: emptyDoc(
+          'escalation_report',
+          '05-escalation-report.md'
+        ),
+      },
+      activities: [],
+      parseWarnings: [],
+      updatedAt: '2026-12-07T04:00:00.000Z',
+      contentHash: 'h-md',
+    };
+
+    render(
+      <InspectorPanel
+        task={task}
+        selectedRole="architect"
+        selectedDocKey="tech_spec"
+        onSelectDocKey={vi.fn()}
+        activeTab="chat"
+        onChangeTab={vi.fn()}
+        meetingRoles={[]}
+        replayPhase="idle"
+        replayIndex={0}
+        replayPaused={false}
+        onStartReplay={vi.fn()}
+        onToggleReplayPause={vi.fn()}
+        onStopReplay={vi.fn()}
+        collapsed={false}
+        onToggleCollapse={vi.fn()}
+      />
+    );
+
+    const chatList = screen.getByTestId('debate-chat-list');
+    expect(chatList.querySelector('.debate-msg-content code')).toHaveTextContent(
+      'kpi.test.js'
+    );
+    expect(
+      chatList.querySelector('.debate-msg-content strong')
+    ).toHaveTextContent('ưu tiên');
+    expect(chatList.querySelectorAll('.debate-msg-content li')).toHaveLength(2);
+    expect(chatList).not.toHaveTextContent('`kpi.test.js`');
   });
 });

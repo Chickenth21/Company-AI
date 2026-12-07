@@ -78,6 +78,24 @@ Giám đốc (#do review/audit ...)
 - **Không hỏi lặt vặt Giám đốc:** Ở bước phân tích, BA & Architect tự chọn phương án hợp lý theo best practices và ghi rõ vào mục *Giả định tự chốt*. Chỉ dừng hỏi sớm nếu đề bài thiếu hoàn toàn mục tiêu lõi đến mức không thể xác định sản phẩm cần làm.
 - **Tự phản biện & lưu log (`01b-debate-log.md`, tối đa 2 lượt):** BA bảo vệ giá trị sản phẩm/UX ↔ Architect bảo vệ khả thi, hiệu năng (`CPU/RAM/GPU/DB/Network`) và Vùng Cấm. Toàn bộ các lượt trao đổi thật phải được ghi vào `.agents/tasks/<slug>/01b-debate-log.md` (theo chuẩn `## Lượt N`, `- **[Role]** \`Loại\`: ...`) và kết thúc bằng `[ĐÃ CHỐT]` trước khi chuyển sang Dev/Reviewer.
 
+### E. Kỷ Luật Thực Thi (`Iron Law`, TDD Chọn Lọc & Song Song `>= 6` File)
+1. **Luật Thép (`Iron Law — Verification Before Completion`):** TUYỆT ĐỐI CẤM tuyên bố `DONE`, `PASS`, hoặc *"đã sửa xong"* khi chưa chạy lệnh kiểm chứng **mới nhất sau lần sửa cuối**, đọc đủ output + exit code và đối chiếu trực tiếp với từng `AC-xx`.
+2. **TDD có chọn lọc (`RED → GREEN → REFACTOR`):** Bắt buộc viết/chạy test tái hiện fail (`RED`) trước khi sửa với **bugfix, backend, parser, logic nghiệp vụ**; miễn cho **Fast Track** chỉ chỉnh UI/text/CSS tĩnh. Khi gặp bug lặp lại, kích hoạt skill `systematic-debugging` (4 pha; nếu **3 lần vá liên tiếp thất bại**, DỪNG đặt lại kiến trúc).
+3. **Song song hóa theo lát cắt (`>= 6` file độc lập):** Khi Full Flow chạm `>= 6` file độc lập, Architect phân tách phạm vi file rõ trong `02-tech-spec.md` để Dev chạy subagent song song không đè file, sau đó bắt buộc chạy kiểm chứng hợp nhất toàn hệ thống.
+
+---
+
+## 3F. Bảng Chống Ngụy Biện (`Rationalization Table`) & Cờ Đỏ (`Red Flags`)
+
+| Câu ngụy biện hay gặp | Thực tế bắt buộc |
+| :--- | :--- |
+| *"Chỉ đọc/review/audit code, không cần tạo `.agents/tasks/`"* | **SAI.** Mọi `#do`/`#task` (kể cả Review/Audit) đều phải tạo `.agents/tasks/<slug>/status.md`, họp `BA ↔ Architect` và cập nhật realtime. |
+| *"Tác vụ rõ quá, tự nghĩ 2 vai trong 1 lượt cho nhanh"* | **SAI.** Cấm tự biên tự diễn; bắt buộc `invoke_subagent` độc lập cho `BA`, `Architect`, `Code Reviewer`. |
+| *"Chỉ sửa 1–2 dòng nhỏ / chắc chắn pass rồi, bỏ qua chạy lại test"* | **SAI (Vi phạm Iron Law).** Phải chạy lại kiểm chứng mới nhất sau lần sửa cuối trước khi báo cáo. |
+| *"Đã vá 3 lần vẫn lỗi, thử vá thêm mẹo thứ 4 xem sao"* | **SAI.** Dừng ngay theo `systematic-debugging`, đánh giá lại thiết kế cùng Architect hoặc leo thang Giám đốc. |
+
+- **Cờ đỏ tự dừng (`Red Flags`):** Nếu thấy mình sắp dùng từ *"chắc là"*, *"should work"*, *"đơn giản quá khỏi cần"*, hoặc muốn bỏ qua bước cập nhật `status.md` đầu pha → **DỪNG NGAY** và làm đúng quy trình.
+
 ---
 
 ## 4. Cơ Chế Vòng Lặp Kiểm Định & Ngắt Mạch (Tối đa 3 vòng)

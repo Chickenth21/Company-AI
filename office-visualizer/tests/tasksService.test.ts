@@ -87,7 +87,7 @@ describe('tasksService (read-only & path safety)', () => {
     expect(payload.tasks[1].slug).toBe('2026-12-01-old-task');
   });
 
-  it('PERF-01, PERF-05 & IMP-05: cap 256KB an toàn UTF-8, hit/invalidate cache theo stat và cảnh báo anti-self-debate tới ARCHITECT/DONE', async () => {
+  it('PERF-01, PERF-05 & IMP-05: cap 256KB an toàn UTF-8, hit/invalidate cache theo stat và chỉ cảnh báo anti-self-debate từ WAIT_GATE_2 trở đi (không báo sai ở ARCHITECT)', async () => {
     const root = await makeTempTasksRoot();
     const slug = '2026-12-06-large-and-cached';
     const taskDir = path.join(root, slug);
@@ -108,15 +108,29 @@ describe('tasksService (read-only & path safety)', () => {
     expect(first).not.toBeNull();
     expect(first!.documents.brd.content).toContain('[...Nội dung vượt 256KB');
     expect(first!.documents.brd.content).not.toContain('\uFFFD');
+    // Ở pha ARCHITECT đang thiết kế Tech Spec: không báo động giả "trước khi triển khai"
     expect(
       first!.parseWarnings.some((w) => w.includes('01b-debate-log.md'))
-    ).toBe(true);
+    ).toBe(false);
 
     // Lần 2 chưa đổi file -> trả cache cùng contentHash
     const second = await loadTaskBySlug(root, slug);
     expect(second?.contentHash).toBe(first?.contentHash);
 
-    // Chỉnh status.md -> cache vô hiệu hóa và phản ánh stage mới
+    // Chuyển sang WAIT_GATE_2 khi vẫn thiếu đồng thuận -> phải cảnh báo
+    const waitGateTime = new Date(Date.now() + 1000);
+    await fs.writeFile(
+      path.join(taskDir, 'status.md'),
+      '- **Task:** `Cache & Cap`\n- **Luồng:** `Full Flow`\n- **Trạng thái hiện tại:** `WAIT_GATE_2`\n- **Vòng kiểm định:** `0/3`\n'
+    );
+    await fs.utimes(path.join(taskDir, 'status.md'), waitGateTime, waitGateTime);
+    const waitGateSnap = await loadTaskBySlug(root, slug);
+    expect(waitGateSnap?.stage).toBe('WAIT_GATE_2');
+    expect(
+      waitGateSnap!.parseWarnings.some((w) => w.includes('01b-debate-log.md'))
+    ).toBe(true);
+
+    // Chỉnh status.md sang DONE -> cache vô hiệu hóa, phản ánh stage mới & vẫn giữ cảnh báo thiếu consensus
     const nextTime = new Date(Date.now() + 2000);
     await fs.writeFile(
       path.join(taskDir, 'status.md'),
@@ -126,5 +140,8 @@ describe('tasksService (read-only & path safety)', () => {
     const third = await loadTaskBySlug(root, slug);
     expect(third?.stage).toBe('DONE');
     expect(third?.contentHash).not.toBe(first?.contentHash);
+    expect(
+      third!.parseWarnings.some((w) => w.includes('01b-debate-log.md'))
+    ).toBe(true);
   });
 });

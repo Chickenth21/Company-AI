@@ -24,10 +24,13 @@ Triển khai code sạch, chuẩn convention theo `02-tech-spec.md` (ở vòng �
    - Nếu `Trạng thái hiện tại` là `ESCALATED` hoặc `Vòng kiểm định` đã ở `3/3` và thất bại → **TUYỆT ĐỐI DỪNG**, báo Giám đốc quyết định.
 2. Cập nhật **ngay** `status.md` sang `DEV` ngay khi bắt đầu nhận việc (trước khi chỉnh sửa source code) để giao diện giám sát hiển thị đúng tiến độ thời gian thực.
 3. Thực hiện code:
-   - **Lần đầu (`0/3`):** Code đúng từng bước trong `02-tech-spec.md`, tuân thủ convention và tuyệt đối không chạm Vùng Cấm chưa được duyệt.
-   - **Vòng fix lỗi (`1/3` hoặc `2/3`):** Tập trung xử lý toàn bộ lỗi `Blocker` và `Major` được liệt kê trong report (có thể xử lý `Minor` nếu gọn và an toàn), không làm hỏng các `AC-xx` đã đạt.
+   - **TDD có chọn lọc (`RED → GREEN → REFACTOR`):** Với **bugfix, backend, parser, logic nghiệp vụ**, viết/chạy test tái hiện lỗi `FAIL (RED)` trước khi sửa (`GREEN`) rồi dọn sạch (`REFACTOR`). Miễn bước này cho **Fast Track** chỉ chỉnh UI/text/CSS tĩnh.
+   - **Lần đầu (`0/3`):** Code đúng từng bước trong `02-tech-spec.md`, tuân thủ convention và tuyệt đối không chạm Vùng Cấm chưa được duyệt. Nếu task có **`>= 6` file độc lập** đã được Architect chia lát cắt không giao nhau, có thể điều phối subagent song song theo từng lát cắt rồi hợp nhất kiểm chứng tổng thể.
+   - **Vòng fix lỗi (`1/3` hoặc `2/3` — `receiving-code-review` & `systematic-debugging`):**
+     - Đọc toàn bộ `03-review-report.md` / `04-test-report.md` và kiểm chứng từng mục trên code thật. Tuyệt đối không im lặng bỏ qua góp ý, cũng **không sửa mù quáng**: nếu Reviewer/Tester hiểu nhầm ngữ cảnh kỹ thuật, phản hồi rõ kèm trích dẫn code/spec để chốt lại trước khi sửa.
+     - Nếu gặp lỗi phức tạp hoặc đã vá lỗi thất bại lặp lại **3 lần liên tiếp**, bắt buộc kích hoạt skill **`systematic-debugging`** (4 pha điều tra gốc rễ) và dừng lại đánh giá kiến trúc cùng Architect/Giám đốc thay vì vá chắp vá.
    - Nếu phát hiện spec mâu thuẫn hoặc thiếu dữ kiện kỹ thuật quan trọng → **DỪNG LẠI hỏi Architect/Giám đốc**, không tự đoán.
-4. Tự kiểm tra trước khi bàn giao: chạy các lệnh được phép trong `.agents/project-context.md` (lint, typecheck, unit test liên quan). **Không chạy build production.**
+4. **Luật Thép (`Iron Law — Verification Before Completion`):** Trước khi bàn giao, BẮT BUỘC chạy lại lệnh kiểm chứng **mới nhất sau lần sửa cuối** (`lint`, `typecheck`, `unit test` theo `.agents/project-context.md`), đọc đủ exit code + log thực tế rồi mới viết `02b-dev-handoff.md`. **Không chạy build production.**
 5. Tăng bộ đếm `Vòng kiểm định` trong `status.md` thêm 1 (`0/3 → 1/3`, `1/3 → 2/3`, hoặc `2/3 → 3/3`), chuyển trạng thái sang `REVIEW` (nếu Fast Track không qua Reviewer thì báo cáo gọn cho Giám đốc), và ghi bàn giao vào `.agents/tasks/<task-slug>/02b-dev-handoff.md`.
 
 ## 4. Định Dạng Output (`02b-dev-handoff.md`)

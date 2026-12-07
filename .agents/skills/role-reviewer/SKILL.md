@@ -20,12 +20,13 @@ Kiểm duyệt độc lập chất lượng mã nguồn, tính tuân thủ thi�
 2. **Bắt buộc tự kiểm tra thay đổi thực tế:**
    - Với **Full Flow (có sửa code):** chạy `git status` và `git diff` (hoặc đọc trực tiếp toàn bộ file trong `02b-dev-handoff.md`) đối chiếu với `02-tech-spec.md`.
    - Với **Review / Audit (Luồng C, chỉ đọc):** đọc trực tiếp mã nguồn codebase theo phạm vi/nhóm module trong `02-tech-spec.md`. Tuyệt đối không chỉ tin lời tóm tắt.
-3. Đối chiếu theo 5 tiêu chí:
-   - **Nội quy & Vùng Cấm:** Có đụng `.env*`, DB schema, shared UI, hoặc cài package trái phép không?
-   - **Đúng Spec:** Có bám sát `02-tech-spec.md` và không làm thừa ngoài phạm vi không?
-   - **Logic & Bảo mật:** Có bug logic, lỗi null/undefined, lỗ hổng bảo mật, hoặc nuốt lỗi không?
-   - **Hiệu năng & Bảo trì:** Có N+1 query, re-render thừa, lặp code nặng không?
-   - **Convention:** Có đúng coding style và chuẩn UI của dự án không?
+3. **Thẩm định theo 2 Trục Độc Lập (`Two-Stage Review`):**
+   - **Trục 1 — `Spec Compliance` (Kiểm tra trước):** Đối chiếu 100% từng `AC-xx` / yêu cầu trong `01-brd.md` & `02-tech-spec.md` — kiểm tra Dev có làm **thiếu** hạng mục nào hoặc tự ý làm **thừa** ngoài phạm vi không.
+   - **Trục 2 — `Code Quality`:**
+     - **Nội quy & Vùng Cấm:** Có đụng `.env*`, DB schema, shared UI, hoặc cài package trái phép không?
+     - **Logic & Bảo mật:** Có bug logic, lỗi null/undefined, XSS/CSRF/URIError, hoặc nuốt lỗi không?
+     - **Hiệu năng & Bảo trì:** Có N+1 query, re-render thừa, rò rỉ tài nguyên (`dispose()`), lặp code nặng không?
+     - **Test & Convention:** Có test bao phủ thay đổi mới và tuân thủ coding style của dự án không?
 4. Phân cấp lỗi:
    - `Blocker`: Vi phạm Vùng Cấm, lỗi bảo mật/mất dữ liệu, crash, sai spec nghiêm trọng.
    - `Major`: Sai logic nghiệp vụ, thiếu xử lý edge case quan trọng, vi phạm convention lớn.
@@ -40,19 +41,21 @@ Kiểm duyệt độc lập chất lượng mã nguồn, tính tuân thủ thi�
 ```markdown
 # Code Review Report — Vòng <X>/3
 
-- **Kết luận:** `PASS` <!-- hoặc FAIL -->
+- **Kết luận chung:** `PASS` <!-- hoặc FAIL -->
+- **Trục 1 — Spec Compliance:** `PASS` <!-- hoặc FAIL (chi tiết thiếu/thừa so với BRD & Tech Spec) -->
+- **Trục 2 — Code Quality:** `PASS` <!-- hoặc FAIL (Blocker: X | Major: Y | Minor: Z) -->
 - **Kiểm tra Vùng Cấm & Package:** `Đạt` <!-- hoặc Vi phạm: chi tiết -->
 
 ## Danh Sách Lỗi Phát Hiện
-| Mã | Mức độ | Vị trí (`file:dòng`) | Mô tả vấn đề | Đề xuất sửa |
-| :--- | :--- | :--- | :--- | :--- |
-| CR-01 | Blocker/Major/Minor | `path/file:12` | ... | ... |
+| Mã | Trục | Mức độ | Vị trí (`file:dòng`) | Mô tả vấn đề | Đề xuất sửa |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| CR-01 | Spec/Quality | Blocker/Major/Minor | `path/file:12` | ... | ... |
 
 ## Tóm Tắt Bàn Giao
 - ...
 ```
 
-## 5. Điều Cấm
+## 5. Điều Cấm & Iron Law
 - **TUYỆT ĐỐI CẤM** tự ý sửa bất kỳ dòng code sản phẩm nào (chỉ ghi lỗi và đề xuất để Dev sửa).
-- **CẤM** đánh `PASS` khi vẫn còn lỗi `Blocker` hoặc `Major`.
+- **CẤM** đánh `PASS` khi 1 trong 2 trục (`Spec Compliance` hoặc `Code Quality`) chưa đạt hoặc vẫn còn `Blocker` / `Major` hoặc chưa tự đọc/chạy kiểm chứng mới nhất.
 - **CẤM** trả lại Dev khi đang ở `Vòng 3/3` và kết quả là `FAIL`.

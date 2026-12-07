@@ -125,4 +125,73 @@ describe('debateParser, anti-self-debate & walking waypoints', () => {
     expect(mentionOnly.messages[0]?.isConsensus).toBe(false);
     expect(mentionOnly.resolved).toBe(false);
   });
+
+  it('AC-06: giữ sub-bullet thụt lề đa dòng, chuẩn hóa indent, bắt **[ĐÃ CHỐT]** & dòng độc lập [ĐÃ CHỐT] không tạo card rỗng', () => {
+    const raw = `## Lượt 1
+- **[BA]** \`Đề xuất\`: Khởi tạo \`01-brd.md\` cho 4 nhóm lỗi:
+    - Issue #1: lỗi tạo tài sản
+    - **Architect:** nhắc kiểm tra thêm \`kpi.test.js\`
+
+    - Điểm bổ sung sau dòng trống
+- **[Architect]** \`Phản biện\`: Thống nhất xử lý \`buildingcare.api\` và \`buildingcareweb\`.
+
+## Lượt 2
+- **[Architect]** \`Chốt\`: Đồng thuận phương án xử lý:
+  - Không đổi DB schema. **[ĐÃ CHỐT]**
+### **[ĐÃ CHỐT]**
+`;
+    const parsed = parseDebateMarkdown(raw);
+    expect(parsed.messages).toHaveLength(3);
+    expect(parsed.participants).toEqual(['ba', 'architect']);
+    expect(parsed.resolved).toBe(true);
+    expect(parsed.messages[0].content).toContain('- Issue #1: lỗi tạo tài sản');
+    expect(parsed.messages[0].content).toContain(
+      '- **Architect:** nhắc kiểm tra thêm `kpi.test.js`'
+    );
+    expect(parsed.messages[0].content).toContain('- Điểm bổ sung sau dòng trống');
+    // Chuẩn hóa indent để react-markdown không hiểu nhầm thành code block 4 spaces
+    expect(parsed.messages[0].content).not.toMatch(/^ {4}- Issue #1/m);
+    expect(parsed.messages[2].isConsensus).toBe(true);
+    expect(parsed.messages[2].content).toContain('- Không đổi DB schema.');
+    expect(parsed.messages[2].content).not.toContain('[ĐÃ CHỐT]');
+
+    // Dòng **[ĐÃ CHỐT]** độc lập đứng cuối lượt 2 không tạo card rác
+    const standalone = parseDebateMarkdown(
+      '## Lượt 1\n- **[BA]** `Đề xuất`: Phương án A.\n- **[Architect]** `Chốt`: Thống nhất triển khai.\n**[ĐÃ CHỐT]**\n'
+    );
+    expect(standalone.messages).toHaveLength(2);
+    expect(standalone.resolved).toBe(true);
+    expect(standalone.messages[1].isConsensus).toBe(true);
+  });
+
+  it('BDC bugfix: nhận diện dòng kết luận `- **[ĐÃ CHỐT]** <tóm tắt>`, blockquote `> **[ĐÃ CHỐT]**: ...` và heading `## Kết luận [ĐÃ CHỐT]`', () => {
+    const bdcLike = `## Lượt 2
+- **[BA]** \`Chốt\`: Thống nhất toàn bộ 4 nhóm lỗi UAT.
+- **[ĐÃ CHỐT]** Chuyển pha \`ARCHITECT\` để xuất \`02-tech-spec.md\`.
+`;
+    const parsedBdc = parseDebateMarkdown(bdcLike);
+    expect(parsedBdc.messages).toHaveLength(1);
+    expect(parsedBdc.resolved).toBe(true);
+    expect(parsedBdc.messages[0].isConsensus).toBe(true);
+
+    const quoteAndHeading = `## Lượt 2
+- **[BA]** \`Đề xuất\`: Giữ nguyên API.
+- **[Architect]** \`Chốt\`: Đồng ý triển khai.
+> **[ĐÃ CHỐT]**: Thống nhất triển khai.
+## Kết luận [ĐÃ CHỐT]
+`;
+    const parsedQuote = parseDebateMarkdown(quoteAndHeading);
+    expect(parsedQuote.messages).toHaveLength(2);
+    expect(parsedQuote.resolved).toBe(true);
+    expect(parsedQuote.messages[1].isConsensus).toBe(true);
+
+    // Chặn chốt giả khi [ĐÃ CHỐT] nằm giữa câu trong sub-bullet
+    const midSubBullet = `## Lượt 1
+- **[BA]** \`Đề xuất\`: Kế hoạch:
+  - Lưu ý cần gắn nhãn [ĐÃ CHỐT] ở cuối.
+`;
+    const parsedMid = parseDebateMarkdown(midSubBullet);
+    expect(parsedMid.resolved).toBe(false);
+    expect(parsedMid.messages[0].isConsensus).toBe(false);
+  });
 });

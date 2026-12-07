@@ -352,7 +352,9 @@ export function InspectorPanel({
                         <span className="debate-consensus-badge">ĐÃ CHỐT</span>
                       )}
                     </div>
-                    <div className="debate-msg-content">{msg.content}</div>
+                    <div className="debate-msg-content">
+                      <MemoizedMarkdown content={msg.content} />
+                    </div>
                   </div>
                 );
               })

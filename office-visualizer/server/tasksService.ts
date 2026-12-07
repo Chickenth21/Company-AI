@@ -254,8 +254,7 @@ export async function loadTaskBySlug(
 
   if (
     parsed.flow === 'Full Flow' &&
-    (parsed.stage === 'ARCHITECT' ||
-      parsed.stage === 'WAIT_GATE_2' ||
+    (parsed.stage === 'WAIT_GATE_2' ||
       parsed.stage === 'DEV' ||
       parsed.stage === 'REVIEW' ||
       parsed.stage === 'TEST' ||

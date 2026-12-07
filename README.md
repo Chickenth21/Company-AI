@@ -39,8 +39,9 @@ flowchart TD
 | **BA** | `role-ba` | Phản biện độ hợp lý, benchmark, trao đổi độc lập với Architect (`01b-debate-log.md`) | `01-brd.md`, `01b-debate-log.md`, `status.md` |
 | **Architect** | `role-architect` | Thẩm định khả thi, đánh giá hiệu năng, phản biện độc lập với BA, xuất `02-tech-spec.md` | `02-tech-spec.md`, `01b-debate-log.md` |
 | **Dev** | `role-dev` | Triển khai code đúng spec, tự chạy lint/test, fix lỗi trong hạn mức 3 vòng | `02b-dev-handoff.md` |
-| **Code Reviewer** | `role-reviewer` | Soi `git status` & `git diff`, kiểm tra nội quy, lỗi logic/hiệu năng (Cấm sửa code) | `03-review-report.md` |
-| **Tester** | `role-tester` | Thiết kế Test Case theo `AC-xx`, kiểm thử độc lập, xuất báo cáo (Cấm sửa code sản phẩm) | `04-test-report.md` *(và `05-escalation-report.md` nếu hết 3 vòng)* |
+| **Code Reviewer** | `role-reviewer` | Review 2 trục độc lập (`Spec Compliance` + `Code Quality`), soi `git diff`/codebase (Cấm sửa code) | `03-review-report.md` |
+| **Tester** | `role-tester` | Kiểm thử độc lập theo `AC-xx` + `Iron Law`, xuất báo cáo (Cấm sửa code sản phẩm) | `04-test-report.md` *(và `05-escalation-report.md` nếu hết 3 vòng)* |
+| **Debug Hệ Thống** | `systematic-debugging` | Điều tra gốc rễ 4 pha + dừng đặt lại kiến trúc sau 3 lần vá thất bại | Áp dụng khi bug/rework |
 
 ---
 

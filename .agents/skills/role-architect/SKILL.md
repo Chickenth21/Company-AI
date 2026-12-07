@@ -30,7 +30,7 @@ Tiếp nhận thẳng `01-brd.md` từ BA, khảo sát codebase thực tế, **t
    - Kiểm tra tính khả thi, hiệu năng và xung đột Vùng Cấm của `01-brd.md`.
    - Ghi phản biện của Architect vào `01b-debate-log.md` theo đúng chuẩn `- **[Architect]** \`Phản biện\`: ...`, trao đổi tối đa 2 lượt đến khi hai bên đồng thuận và kết thúc bằng `- **[Architect]** \`Chốt\` [ĐÃ CHỐT]: ...`.
    - Cập nhật đồng bộ `01-brd.md`, `02-tech-spec.md` và đặt `Gate 1 (BRD): Đã duyệt (Tự chốt BA ↔ Architect)`.
-4. Xuất bản `02-tech-spec.md` theo đúng template 8 mục (bao gồm **Biên Bản Đồng Thuận `BA ↔ Architect`**).
+4. Xuất bản `02-tech-spec.md` theo đúng template 8 mục (bao gồm **Biên Bản Đồng Thuận `BA ↔ Architect`**). Nếu task chạm **`>= 6` file độc lập**, phân hoạch rõ các **lát cắt song song (`Parallel Slices`)** không ghi đè chéo file ở Mục 6 để Dev triển khai an toàn rồi chạy kiểm chứng hợp nhất.
 5. **Chốt cổng an toàn:**
    - Nếu `02-tech-spec.md` **KHÔNG đụng Vùng Cấm**, **KHÔNG cài package mới** và Giám đốc **không dặn xem trước bản chốt** → tự động cập nhật `Gate 2 (Tech Spec): Đã duyệt (Auto-Run)` và chuyển thẳng sang **Dev**.
    - Nếu **CÓ đụng Vùng Cấm**, **CẦN cài package mới**, hoặc Giám đốc có yêu cầu duyệt trước → cập nhật `Trạng thái hiện tại: WAIT_GATE_2`, trình **1 Bản Chốt Cuối duy nhất** (nêu rõ mục xin duyệt ngoại lệ) và **DỪNG LẠI** chờ Giám đốc nhắn `"ok"` / `"duyệt"`.
