@@ -24,6 +24,7 @@ import {
   getSpeechBubbleText,
   getWalkingWaypoints,
 } from './officeLayout';
+import { deriveExtendedStaff } from './staffRoster';
 
 type AvatarLocation =
   | 'home'
@@ -54,6 +55,96 @@ interface StationObjects {
   waypointIndex: number;
   baseY: number;
 }
+
+interface SubAvatarObjects {
+  id: string;
+  baseRole: AgentRoleId;
+  label: string;
+  avatarGroup: THREE.Group;
+  headGroup: THREE.Group;
+  leftArmPivot: THREE.Group;
+  rightArmPivot: THREE.Group;
+  leftLegPivot: THREE.Group;
+  rightLegPivot: THREE.Group;
+  ringMaterial: THREE.MeshBasicMaterial;
+  ringMesh: THREE.Mesh;
+  tagElement: HTMLButtonElement;
+  tagObj: CSS2DObject;
+  tagClickHandler: (e: Event) => void;
+  homePos: [number, number, number];
+  meetingPos?: [number, number, number];
+  visualState: AgentVisualState;
+  inMeeting: boolean;
+  baseY: number;
+}
+
+const SUB_AVATAR_CONFIGS: ReadonlyArray<{
+  id: string;
+  baseRole: AgentRoleId;
+  label: string;
+  accentHex: string;
+  homePos: [number, number, number];
+  meetingPos?: [number, number, number];
+}> = [
+  {
+    id: 'architect-a',
+    baseRole: 'architect',
+    label: 'Architect A',
+    accentHex: '#7c3aed',
+    homePos: [-8.35, 0.42, 4.75],
+    meetingPos: [8.95, 0.42, -5.85],
+  },
+  {
+    id: 'architect-b',
+    baseRole: 'architect',
+    label: 'Architect B',
+    accentHex: '#6d28d9',
+    homePos: [-5.85, 0.42, 4.75],
+    meetingPos: [9.25, 0.42, -4.45],
+  },
+  {
+    id: 'dev-1',
+    baseRole: 'dev',
+    label: 'Dev 1',
+    accentHex: '#0284c7',
+    homePos: [-1.65, 0.42, 2.85],
+  },
+  {
+    id: 'dev-2',
+    baseRole: 'dev',
+    label: 'Dev 2',
+    accentHex: '#0369a1',
+    homePos: [0, 0.42, 4.65],
+  },
+  {
+    id: 'dev-3',
+    baseRole: 'dev',
+    label: 'Dev 3',
+    accentHex: '#0ea5e9',
+    homePos: [1.65, 0.42, 2.85],
+  },
+  {
+    id: 'reviewer-1',
+    baseRole: 'reviewer',
+    label: 'Reviewer ①',
+    accentHex: '#d97706',
+    homePos: [5.75, 0.42, 1.3],
+  },
+  {
+    id: 'reviewer-2',
+    baseRole: 'reviewer',
+    label: 'Reviewer ②',
+    accentHex: '#b45309',
+    homePos: [8.45, 0.42, 1.3],
+  },
+  {
+    id: 'reviewer-3',
+    baseRole: 'reviewer',
+    label: 'Reviewer ③',
+    accentHex: '#f59e0b',
+    homePos: [7.1, 0.42, 2.95],
+  },
+];
 
 interface OfficeEngineOptions {
   container: HTMLElement;
@@ -96,6 +187,8 @@ export class OfficeEngine {
   private readonly pointer = new THREE.Vector2();
 
   private readonly stations = new Map<AgentRoleId, StationObjects>();
+  private readonly subAvatars = new Map<string, SubAvatarObjects>();
+  private readonly baseClickableMeshes: THREE.Object3D[] = [];
   private readonly clickableMeshes: THREE.Object3D[] = [];
   private meetingLampMat: THREE.MeshStandardMaterial | null = null;
 
@@ -127,6 +220,67 @@ export class OfficeEngine {
   private readonly sharedPotGeo = new THREE.CylinderGeometry(0.28, 0.21, 0.42, 16);
   private readonly sharedCanopyMainGeo = new THREE.SphereGeometry(0.42, 18, 14);
   private readonly sharedCanopyTopGeo = new THREE.SphereGeometry(0.28, 16, 12);
+
+  // Shared station & avatar geometries/materials pool (AUD-06)
+  private readonly sharedRugGeo = new THREE.CylinderGeometry(1.42, 1.45, 0.03, 32);
+  private readonly sharedRugMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    roughness: 0.92,
+  });
+  private readonly sharedRingGeo = new THREE.RingGeometry(1.22, 1.38, 36);
+  private readonly sharedSubRingGeo = new THREE.RingGeometry(0.42, 0.52, 24);
+  private readonly sharedDeskLegGeo = new THREE.CylinderGeometry(0.04, 0.04, 0.72, 12);
+  private readonly sharedDeskLegMat = new THREE.MeshStandardMaterial({
+    color: '#64748b',
+    metalness: 0.35,
+    roughness: 0.45,
+  });
+  private readonly sharedChairMat = new THREE.MeshStandardMaterial({
+    color: '#334155',
+    roughness: 0.65,
+  });
+  private readonly sharedChairSeatGeo = new RoundedBoxGeometry(0.58, 0.09, 0.54, 3, 0.04);
+  private readonly sharedChairBackGeo = new RoundedBoxGeometry(0.54, 0.56, 0.09, 3, 0.04);
+  private readonly sharedChairStemGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.42, 12);
+  private readonly sharedLampBaseGeo = new THREE.CylinderGeometry(0.09, 0.11, 0.04, 16);
+  private readonly sharedLampStemGeo = new THREE.CylinderGeometry(0.02, 0.02, 0.26, 10);
+  private readonly sharedLampOrbGeo = new THREE.SphereGeometry(0.11, 16, 14);
+  private readonly sharedMugGeo = new THREE.CylinderGeometry(0.055, 0.05, 0.11, 14);
+
+  private readonly sharedAvatarTorsoGeo = new THREE.CapsuleGeometry(0.185, 0.28, 10, 18);
+  private readonly sharedAvatarNeckGeo = new THREE.CylinderGeometry(0.065, 0.075, 0.1, 14);
+  private readonly sharedAvatarHeadGeo = new THREE.SphereGeometry(0.23, 24, 18);
+  private readonly sharedAvatarHairGeo = new THREE.SphereGeometry(
+    0.242,
+    22,
+    16,
+    0,
+    Math.PI * 2,
+    0,
+    Math.PI * 0.54
+  );
+  private readonly sharedAvatarEyeGeo = new THREE.SphereGeometry(0.026, 12, 12);
+  private readonly sharedAvatarBlushGeo = new THREE.SphereGeometry(0.032, 10, 10);
+  private readonly sharedAvatarArmGeo = new THREE.CapsuleGeometry(0.058, 0.21, 8, 12);
+  private readonly sharedAvatarLegGeo = new THREE.CapsuleGeometry(0.055, 0.14, 8, 12);
+  private readonly sharedAvatarPantsMat = new THREE.MeshStandardMaterial({
+    color: '#334155',
+    roughness: 0.72,
+  });
+  private readonly sharedAvatarEyeMat = new THREE.MeshStandardMaterial({
+    color: '#0f172a',
+    roughness: 0.2,
+  });
+  private readonly sharedAvatarBlushMat = new THREE.MeshStandardMaterial({
+    color: '#fb7185',
+    roughness: 0.8,
+  });
+  private readonly sharedGlassLensGeo = new THREE.TorusGeometry(0.05, 0.008, 8, 18);
+  private readonly sharedGlassFrameAvatarMat = new THREE.MeshStandardMaterial({
+    color: '#334155',
+    metalness: 0.5,
+    roughness: 0.3,
+  });
 
   private resizeObserver: ResizeObserver | null = null;
   private animationFrameId: number | null = null;
@@ -194,6 +348,7 @@ export class OfficeEngine {
     this.buildLights();
     this.buildOfficeEnvironment();
     this.buildStations();
+    this.buildSubAvatars();
 
     this.cachedRect = this.renderer.domElement.getBoundingClientRect();
 
@@ -209,6 +364,10 @@ export class OfficeEngine {
     this.renderer.domElement.addEventListener(
       'pointerleave',
       this.handlePointerLeave
+    );
+    this.renderer.domElement.addEventListener(
+      'pointercancel',
+      this.handlePointerCancel
     );
 
     if (typeof document !== 'undefined') {
@@ -249,6 +408,22 @@ export class OfficeEngine {
     this.pointerDownPos = { x: event.clientX, y: event.clientY };
   };
 
+  private raycastClickableMeshes(): THREE.Intersection[] {
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const targets = this.clickableMeshes.filter((obj) => obj.visible);
+    return this.raycaster.intersectObjects(targets, true);
+  }
+
+  private syncClickableMeshes(): void {
+    this.clickableMeshes.length = 0;
+    this.clickableMeshes.push(...this.baseClickableMeshes);
+    for (const sub of this.subAvatars.values()) {
+      if (sub.avatarGroup.visible) {
+        this.clickableMeshes.push(sub.avatarGroup);
+      }
+    }
+  }
+
   private handlePointerUp = (event: PointerEvent): void => {
     if (!this.pointerDownPos) return;
     const dist = Math.hypot(
@@ -265,8 +440,7 @@ export class OfficeEngine {
     this.pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     this.pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
 
-    this.raycaster.setFromCamera(this.pointer, this.camera);
-    const hits = this.raycaster.intersectObjects(this.clickableMeshes, true);
+    const hits = this.raycastClickableMeshes();
     if (hits.length > 0) {
       const roleId = this.findRoleIdFromObject(hits[0].object);
       if (roleId) {
@@ -289,12 +463,17 @@ export class OfficeEngine {
     this.pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     this.pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
 
-    this.raycaster.setFromCamera(this.pointer, this.camera);
-    const hits = this.raycaster.intersectObjects(this.clickableMeshes, true);
+    const hits = this.raycastClickableMeshes();
     this.renderer.domElement.style.cursor = hits.length > 0 ? 'pointer' : 'grab';
   };
 
   private handlePointerLeave = (): void => {
+    this.pointerDownPos = null;
+    this.renderer.domElement.style.cursor = 'default';
+  };
+
+  private handlePointerCancel = (): void => {
+    this.pointerDownPos = null;
     this.renderer.domElement.style.cursor = 'default';
   };
 
@@ -663,10 +842,6 @@ export class OfficeEngine {
       color: accentHex,
       roughness: 0.58,
     });
-    const pantsMat = new THREE.MeshStandardMaterial({
-      color: '#334155',
-      roughness: 0.72,
-    });
     const skinMat = new THREE.MeshStandardMaterial({
       color: SKIN_COLORS[roleId],
       roughness: 0.65,
@@ -676,20 +851,14 @@ export class OfficeEngine {
       roughness: 0.72,
     });
 
-    // Thân bo tròn (CapsuleGeometry)
-    const torso = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.185, 0.28, 10, 18),
-      outfitMat
-    );
+    // Thân bo tròn (shared CapsuleGeometry)
+    const torso = new THREE.Mesh(this.sharedAvatarTorsoGeo, outfitMat);
     torso.position.set(0, 0.34, 0);
     torso.castShadow = true;
     avatarGroup.add(torso);
 
     // Cổ bo tròn
-    const neck = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.065, 0.075, 0.1, 14),
-      skinMat
-    );
+    const neck = new THREE.Mesh(this.sharedAvatarNeckGeo, skinMat);
     neck.position.set(0, 0.57, 0);
     avatarGroup.add(neck);
 
@@ -697,37 +866,26 @@ export class OfficeEngine {
     const headGroup = new THREE.Group();
     headGroup.position.set(0, 0.79, 0.01);
 
-    const head = new THREE.Mesh(
-      new THREE.SphereGeometry(0.23, 24, 18),
-      skinMat
-    );
+    const head = new THREE.Mesh(this.sharedAvatarHeadGeo, skinMat);
     head.castShadow = true;
     headGroup.add(head);
 
-    const hair = new THREE.Mesh(
-      new THREE.SphereGeometry(0.242, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.54),
-      hairMat
-    );
+    const hair = new THREE.Mesh(this.sharedAvatarHairGeo, hairMat);
     hair.rotation.x = -0.25;
     hair.position.set(0, 0.02, -0.02);
     headGroup.add(hair);
 
-    const eyeMat = new THREE.MeshStandardMaterial({
-      color: '#0f172a',
-      roughness: 0.2,
-    });
-    const blushMat = new THREE.MeshStandardMaterial({
-      color: '#fb7185',
-      roughness: 0.8,
-    });
     for (const ex of [-0.078, 0.078]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.026, 12, 12), eyeMat);
+      const eye = new THREE.Mesh(
+        this.sharedAvatarEyeGeo,
+        this.sharedAvatarEyeMat
+      );
       eye.position.set(ex, 0.01, 0.215);
       headGroup.add(eye);
 
       const blush = new THREE.Mesh(
-        new THREE.SphereGeometry(0.032, 10, 10),
-        blushMat
+        this.sharedAvatarBlushGeo,
+        this.sharedAvatarBlushMat
       );
       blush.scale.set(1.2, 0.7, 0.4);
       blush.position.set(ex * 1.45, -0.045, 0.205);
@@ -756,15 +914,10 @@ export class OfficeEngine {
         headGroup.add(cup);
       }
     } else if (roleId === 'architect' || roleId === 'reviewer') {
-      const glassFrameMat = new THREE.MeshStandardMaterial({
-        color: '#334155',
-        metalness: 0.5,
-        roughness: 0.3,
-      });
       for (const gx of [-0.078, 0.078]) {
         const lens = new THREE.Mesh(
-          new THREE.TorusGeometry(0.05, 0.008, 8, 18),
-          glassFrameMat
+          this.sharedGlassLensGeo,
+          this.sharedGlassFrameAvatarMat
         );
         lens.position.set(gx, 0.012, 0.228);
         headGroup.add(lens);
@@ -783,10 +936,7 @@ export class OfficeEngine {
     // Khớp tay trái / phải
     const leftArmPivot = new THREE.Group();
     leftArmPivot.position.set(-0.22, 0.46, 0.02);
-    const leftArm = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.058, 0.21, 8, 12),
-      outfitMat
-    );
+    const leftArm = new THREE.Mesh(this.sharedAvatarArmGeo, outfitMat);
     leftArm.position.set(0, -0.12, 0.08);
     leftArm.rotation.x = -Math.PI / 3.2;
     leftArm.castShadow = true;
@@ -795,10 +945,7 @@ export class OfficeEngine {
 
     const rightArmPivot = new THREE.Group();
     rightArmPivot.position.set(0.22, 0.46, 0.02);
-    const rightArm = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.058, 0.21, 8, 12),
-      outfitMat
-    );
+    const rightArm = new THREE.Mesh(this.sharedAvatarArmGeo, outfitMat);
     rightArm.position.set(0, -0.12, 0.08);
     rightArm.rotation.x = -Math.PI / 3.2;
     rightArm.castShadow = true;
@@ -809,8 +956,8 @@ export class OfficeEngine {
     const leftLegPivot = new THREE.Group();
     leftLegPivot.position.set(-0.09, 0.14, 0);
     const leftLeg = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.055, 0.14, 8, 12),
-      pantsMat
+      this.sharedAvatarLegGeo,
+      this.sharedAvatarPantsMat
     );
     leftLeg.position.set(0, -0.1, 0);
     leftLeg.castShadow = true;
@@ -820,8 +967,8 @@ export class OfficeEngine {
     const rightLegPivot = new THREE.Group();
     rightLegPivot.position.set(0.09, 0.14, 0);
     const rightLeg = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.055, 0.14, 8, 12),
-      pantsMat
+      this.sharedAvatarLegGeo,
+      this.sharedAvatarPantsMat
     );
     rightLeg.position.set(0, -0.1, 0);
     rightLeg.castShadow = true;
@@ -844,10 +991,7 @@ export class OfficeEngine {
       deskRoot.position.set(...station.position3D);
       deskRoot.userData = { roleId: station.id };
 
-      const rug = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.42, 1.45, 0.03, 32),
-        new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92 })
-      );
+      const rug = new THREE.Mesh(this.sharedRugGeo, this.sharedRugMat);
       rug.position.set(0, 0.045, -0.05);
       rug.receiveShadow = true;
       deskRoot.add(rug);
@@ -858,10 +1002,7 @@ export class OfficeEngine {
         transparent: true,
         opacity: 0.78,
       });
-      const ringMesh = new THREE.Mesh(
-        new THREE.RingGeometry(1.22, 1.38, 36),
-        ringMaterial
-      );
+      const ringMesh = new THREE.Mesh(this.sharedRingGeo, ringMaterial);
       ringMesh.rotation.x = -Math.PI / 2;
       ringMesh.position.set(0, 0.068, -0.05);
       deskRoot.add(ringMesh);
@@ -878,16 +1019,11 @@ export class OfficeEngine {
       deskTop.receiveShadow = true;
       deskRoot.add(deskTop);
 
-      const legMat = new THREE.MeshStandardMaterial({
-        color: '#64748b',
-        metalness: 0.35,
-        roughness: 0.45,
-      });
       for (const lx of [-0.9, 0.9]) {
         for (const lz of [-0.1, 0.6]) {
           const leg = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.04, 0.04, 0.72, 12),
-            legMat
+            this.sharedDeskLegGeo,
+            this.sharedDeskLegMat
           );
           leg.position.set(lx, 0.36, lz);
           leg.castShadow = true;
@@ -917,7 +1053,7 @@ export class OfficeEngine {
 
         const stand = new THREE.Mesh(
           new THREE.CylinderGeometry(0.035, 0.05, 0.2, 12),
-          legMat
+          this.sharedDeskLegMat
         );
         stand.position.set(0, 0.1, 0);
         monitorGroup.add(stand);
@@ -956,15 +1092,15 @@ export class OfficeEngine {
       }
 
       const lampBase = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.09, 0.11, 0.04, 16),
-        legMat
+        this.sharedLampBaseGeo,
+        this.sharedDeskLegMat
       );
       lampBase.position.set(-0.76, 0.82, 0.38);
       deskRoot.add(lampBase);
 
       const lampStem = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.02, 0.02, 0.26, 10),
-        legMat
+        this.sharedLampStemGeo,
+        this.sharedDeskLegMat
       );
       lampStem.position.set(-0.76, 0.95, 0.38);
       deskRoot.add(lampStem);
@@ -976,42 +1112,38 @@ export class OfficeEngine {
         roughness: 0.35,
       });
       const lampOrb = new THREE.Mesh(
-        new THREE.SphereGeometry(0.11, 16, 14),
+        this.sharedLampOrbGeo,
         lampShadeMaterial
       );
       lampOrb.position.set(-0.76, 1.09, 0.38);
       deskRoot.add(lampOrb);
 
       const mug = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.055, 0.05, 0.11, 14),
+        this.sharedMugGeo,
         new THREE.MeshStandardMaterial({ color: station.accentHex, roughness: 0.4 })
       );
       mug.position.set(-0.35, 0.86, 0.16);
       deskRoot.add(mug);
 
-      const chairMat = new THREE.MeshStandardMaterial({
-        color: '#334155',
-        roughness: 0.65,
-      });
       const chairSeat = new THREE.Mesh(
-        new RoundedBoxGeometry(0.58, 0.09, 0.54, 3, 0.04),
-        chairMat
+        this.sharedChairSeatGeo,
+        this.sharedChairMat
       );
       chairSeat.position.set(0, 0.47, -0.48);
       chairSeat.castShadow = true;
       deskRoot.add(chairSeat);
 
       const chairBack = new THREE.Mesh(
-        new RoundedBoxGeometry(0.54, 0.56, 0.09, 3, 0.04),
-        chairMat
+        this.sharedChairBackGeo,
+        this.sharedChairMat
       );
       chairBack.position.set(0, 0.78, -0.74);
       chairBack.castShadow = true;
       deskRoot.add(chairBack);
 
       const chairStem = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.045, 0.045, 0.42, 12),
-        legMat
+        this.sharedChairStemGeo,
+        this.sharedDeskLegMat
       );
       chairStem.position.set(0, 0.24, -0.48);
       deskRoot.add(chairStem);
@@ -1030,6 +1162,7 @@ export class OfficeEngine {
       deskRoot.add(tagObj);
 
       this.scene.add(deskRoot);
+      this.baseClickableMeshes.push(deskRoot);
       this.clickableMeshes.push(deskRoot);
 
       // Nhân vật ở world-space để đi bộ tự do vào Phòng Họp
@@ -1049,6 +1182,7 @@ export class OfficeEngine {
       avatar.avatarGroup.add(bubbleObj);
 
       this.scene.add(avatar.avatarGroup);
+      this.baseClickableMeshes.push(avatar.avatarGroup);
       this.clickableMeshes.push(avatar.avatarGroup);
 
       this.stations.set(station.id, {
@@ -1077,16 +1211,78 @@ export class OfficeEngine {
     }
   }
 
+  private buildSubAvatars(): void {
+    for (const cfg of SUB_AVATAR_CONFIGS) {
+      const built = this.buildRoundedAvatar(cfg.baseRole, cfg.accentHex);
+      built.avatarGroup.scale.setScalar(0.82);
+      built.avatarGroup.position.set(...cfg.homePos);
+      built.avatarGroup.visible = false;
+
+      const ringMaterial = new THREE.MeshBasicMaterial({
+        color: '#94a3b8',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.65,
+      });
+      const ringMesh = new THREE.Mesh(this.sharedSubRingGeo, ringMaterial);
+      ringMesh.rotation.x = -Math.PI / 2;
+      ringMesh.position.set(0, -0.42, 0);
+      built.avatarGroup.add(ringMesh);
+
+      const tagElement = document.createElement('button');
+      tagElement.type = 'button';
+      tagElement.className = 'office-subrole-tag';
+      tagElement.textContent = cfg.label;
+      tagElement.style.display = 'none';
+      const tagClickHandler = (e: Event): void => {
+        e.stopPropagation();
+        this.onSelectRole(cfg.baseRole);
+      };
+      tagElement.addEventListener('click', tagClickHandler);
+      const tagObj = new CSS2DObject(tagElement);
+      tagObj.position.set(0, 1.32, 0);
+      tagObj.visible = false;
+      built.avatarGroup.add(tagObj);
+
+      this.scene.add(built.avatarGroup);
+
+      this.subAvatars.set(cfg.id, {
+        id: cfg.id,
+        baseRole: cfg.baseRole,
+        label: cfg.label,
+        avatarGroup: built.avatarGroup,
+        headGroup: built.headGroup,
+        leftArmPivot: built.leftArmPivot,
+        rightArmPivot: built.rightArmPivot,
+        leftLegPivot: built.leftLegPivot,
+        rightLegPivot: built.rightLegPivot,
+        ringMaterial,
+        ringMesh,
+        tagElement,
+        tagObj,
+        tagClickHandler,
+        homePos: cfg.homePos,
+        meetingPos: cfg.meetingPos,
+        visualState: 'idle',
+        inMeeting: false,
+        baseY: cfg.homePos[1],
+      });
+    }
+  }
+
   public updateSceneState(options: {
-    snapshot: TaskSnapshot | null;
+    snapshot?: TaskSnapshot | null;
+    task?: TaskSnapshot | null;
     selectedRole: AgentRoleId;
-    autoFollow: boolean;
+    autoFollow?: boolean;
     meetingRoles: AgentRoleId[];
     overrideMeetingRoles?: boolean;
     speakerRole: AgentRoleId | null;
     speakerText: string | null;
   }): void {
-    const nextSlug = options.snapshot?.slug ?? null;
+    const snapshot = options.snapshot ?? options.task ?? null;
+    const autoFollow = Boolean(options.autoFollow);
+    const nextSlug = snapshot?.slug ?? null;
     const taskChanged = nextSlug !== this.lastTaskSlug;
     this.lastTaskSlug = nextSlug;
 
@@ -1095,6 +1291,11 @@ export class OfficeEngine {
     this.labelsDirty = true;
 
     const meetingSet = new Set(options.meetingRoles);
+    const roster = deriveExtendedStaff(
+      snapshot,
+      options.meetingRoles,
+      Boolean(options.overrideMeetingRoles)
+    );
     if (this.meetingLampMat) {
       const hasMeeting = meetingSet.size > 0;
       this.meetingLampMat.emissive.set(hasMeeting ? '#7c3aed' : '#94a3b8');
@@ -1156,20 +1357,26 @@ export class OfficeEngine {
         obj.location = 'walking_home';
       }
 
-      const state = getRoleVisualState(
-        options.snapshot,
+      let state = getRoleVisualState(
+        snapshot,
         station.id,
         options.meetingRoles,
         Boolean(options.overrideMeetingRoles)
       );
+      if (station.id === 'tester' && roster.isTestFirstActive && state === 'idle') {
+        state = 'working';
+      }
       obj.visualState = state;
       const stateMeta = VISUAL_STATE_COLORS[state];
-      const bubbleText = getSpeechBubbleText(
-        options.snapshot,
+      let bubbleText = getSpeechBubbleText(
+        snapshot,
         station.id,
         options.speakerRole,
         options.speakerText
       );
+      if (station.id === 'tester' && roster.isTestFirstActive && !bubbleText) {
+        bubbleText = 'Đang viết Test Plan (Test-First)...';
+      }
 
       obj.ringMaterial.color.set(stateMeta.color);
       obj.lampShadeMaterial.emissive.set(stateMeta.color);
@@ -1196,17 +1403,63 @@ export class OfficeEngine {
       }
     }
 
-    if (!options.autoFollow) {
+    const activeMemberById = new Map(
+      roster.allExtendedMembers.map((member) => [member.id, member])
+    );
+    for (const sub of this.subAvatars.values()) {
+      const member = activeMemberById.get(sub.id);
+      if (!member) {
+        sub.avatarGroup.visible = false;
+        sub.tagObj.visible = false;
+        sub.tagElement.style.display = 'none';
+        sub.visualState = 'idle';
+        sub.inMeeting = false;
+        continue;
+      }
+
+      sub.avatarGroup.visible = true;
+      sub.tagObj.visible = true;
+      sub.tagElement.style.display = '';
+      sub.visualState = member.state;
+      sub.tagElement.dataset.state = member.state;
+      sub.tagElement.classList.toggle(
+        'selected',
+        sub.baseRole === options.selectedRole
+      );
+      sub.ringMaterial.color.set(VISUAL_STATE_COLORS[member.state].color);
+
+      const archInMeeting =
+        sub.baseRole === 'architect' &&
+        Boolean(sub.meetingPos) &&
+        (meetingSet.has('architect') ||
+          (!options.overrideMeetingRoles &&
+            snapshot?.stage === 'DEBATE'));
+      sub.inMeeting = archInMeeting;
+
+      if (archInMeeting && sub.meetingPos) {
+        sub.avatarGroup.position.set(...sub.meetingPos);
+        sub.avatarGroup.rotation.y = Math.atan2(
+          MEETING_CENTER_3D[0] - sub.meetingPos[0],
+          MEETING_CENTER_3D[2] - sub.meetingPos[2]
+        );
+      } else {
+        sub.avatarGroup.position.set(...sub.homePos);
+        sub.avatarGroup.rotation.y = 0;
+      }
+    }
+    this.syncClickableMeshes();
+
+    if (!autoFollow) {
       this.lastAutoFollowKey = null;
-    } else if (options.snapshot) {
-      const nextFollowKey = `${options.snapshot.slug}:${options.snapshot.activeRole}:${meetingSet.size > 0 ? 'meet' : 'desk'}`;
+    } else if (snapshot) {
+      const nextFollowKey = `${snapshot.slug}:${snapshot.activeRole}:${meetingSet.size > 0 ? 'meet' : 'desk'}`;
       if (nextFollowKey !== this.lastAutoFollowKey) {
         this.lastAutoFollowKey = nextFollowKey;
         if (meetingSet.size > 0) {
           this.focusMeetingRoom();
         } else {
           const preset =
-            ROLE_BY_ID[options.snapshot.activeRole]?.presetKey ?? 0;
+            ROLE_BY_ID[snapshot.activeRole]?.presetKey ?? 0;
           this.focusPreset(preset);
         }
       }
@@ -1296,8 +1549,9 @@ export class OfficeEngine {
     const elapsed = this.elapsedTime;
 
     if (this.cameraTargetPos && this.cameraTargetLook) {
-      this.camera.position.lerp(this.cameraTargetPos, 0.08);
-      this.controls.target.lerp(this.cameraTargetLook, 0.08);
+      const alpha = 1 - Math.exp(-5 * delta);
+      this.camera.position.lerp(this.cameraTargetPos, alpha);
+      this.controls.target.lerp(this.cameraTargetLook, alpha);
       if (
         this.camera.position.distanceTo(this.cameraTargetPos) < 0.04 &&
         this.controls.target.distanceTo(this.cameraTargetLook) < 0.04
@@ -1375,6 +1629,30 @@ export class OfficeEngine {
         state !== 'idle' ? 0.88 : isSelected ? 0.68 : 0.35;
     }
 
+    for (const sub of this.subAvatars.values()) {
+      if (!sub.avatarGroup.visible) continue;
+      if (sub.visualState === 'working' || sub.visualState === 'rework') {
+        sub.avatarGroup.position.y =
+          sub.baseY + Math.sin(elapsed * 5.2) * 0.02;
+        sub.leftArmPivot.rotation.x = Math.sin(elapsed * 14) * 0.18;
+        sub.rightArmPivot.rotation.x = Math.cos(elapsed * 14) * 0.18;
+        sub.headGroup.rotation.y = Math.sin(elapsed * 2.2) * 0.12;
+      } else if (sub.visualState === 'meeting') {
+        sub.avatarGroup.position.y =
+          sub.baseY + Math.sin(elapsed * 2.0) * 0.012;
+        sub.leftArmPivot.rotation.x = 0;
+        sub.rightArmPivot.rotation.x = 0;
+        sub.headGroup.rotation.y = Math.sin(elapsed * 1.4) * 0.1;
+      } else {
+        sub.avatarGroup.position.y =
+          sub.baseY + Math.sin(elapsed * 1.5) * 0.008;
+        sub.leftArmPivot.rotation.x = 0;
+        sub.rightArmPivot.rotation.x = 0;
+        sub.headGroup.rotation.y = 0;
+      }
+      sub.ringMaterial.opacity = sub.visualState !== 'idle' ? 0.82 : 0.32;
+    }
+
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
 
@@ -1411,6 +1689,11 @@ export class OfficeEngine {
       obj.bubbleElement.removeEventListener('click', obj.bubbleClickHandler);
     }
     this.stations.clear();
+    for (const sub of this.subAvatars.values()) {
+      sub.tagElement.removeEventListener('click', sub.tagClickHandler);
+    }
+    this.subAvatars.clear();
+    this.baseClickableMeshes.length = 0;
     this.clickableMeshes.length = 0;
 
     this.controls.removeEventListener('start', this.handleControlsStart);
@@ -1432,11 +1715,35 @@ export class OfficeEngine {
       'pointerleave',
       this.handlePointerLeave
     );
+    this.renderer.domElement.removeEventListener(
+      'pointercancel',
+      this.handlePointerCancel
+    );
 
     const geometries = new Set<THREE.BufferGeometry>([
       this.sharedPotGeo,
       this.sharedCanopyMainGeo,
       this.sharedCanopyTopGeo,
+      this.sharedRugGeo,
+      this.sharedRingGeo,
+      this.sharedSubRingGeo,
+      this.sharedDeskLegGeo,
+      this.sharedChairSeatGeo,
+      this.sharedChairBackGeo,
+      this.sharedChairStemGeo,
+      this.sharedLampBaseGeo,
+      this.sharedLampStemGeo,
+      this.sharedLampOrbGeo,
+      this.sharedMugGeo,
+      this.sharedAvatarTorsoGeo,
+      this.sharedAvatarNeckGeo,
+      this.sharedAvatarHeadGeo,
+      this.sharedAvatarHairGeo,
+      this.sharedAvatarEyeGeo,
+      this.sharedAvatarBlushGeo,
+      this.sharedAvatarArmGeo,
+      this.sharedAvatarLegGeo,
+      this.sharedGlassLensGeo,
     ]);
     const materials = new Set<THREE.Material>([
       this.sharedGlassFrameMat,
@@ -1444,6 +1751,13 @@ export class OfficeEngine {
       this.sharedPotMat,
       this.sharedCanopyMainMat,
       this.sharedCanopyTopMat,
+      this.sharedRugMat,
+      this.sharedDeskLegMat,
+      this.sharedChairMat,
+      this.sharedAvatarPantsMat,
+      this.sharedAvatarEyeMat,
+      this.sharedAvatarBlushMat,
+      this.sharedGlassFrameAvatarMat,
     ]);
 
     this.scene.traverse((obj) => {
@@ -1454,11 +1768,14 @@ export class OfficeEngine {
         } else {
           materials.add(obj.material);
         }
+      } else if (obj instanceof THREE.Light) {
+        obj.shadow?.map?.dispose();
       }
     });
 
     geometries.forEach((g) => g.dispose());
     materials.forEach((m) => m.dispose());
+    this.scene.clear();
 
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);

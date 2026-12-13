@@ -23,30 +23,80 @@ const MARKDOWN_HEADING_RE = /^\s*#{1,6}\s+(.+)$/;
 const ROLE_LINE_RE =
   /^(\s*)[-*]\s*(?:\*\*([^\n*]+)\*\*|\[([^\]]+)\])\s*(.+)$/i;
 
-function mapRoleLabel(rawRole: string): AgentRoleId | null {
+const CIRCLED_NUM_MAP: Record<string, '1' | '2' | '3'> = {
+  '①': '1',
+  '②': '2',
+  '③': '3',
+  '1': '1',
+  '2': '2',
+  '3': '3',
+};
+
+const CIRCLED_SYMBOLS: Record<'1' | '2' | '3', string> = {
+  '1': '①',
+  '2': '②',
+  '3': '③',
+};
+
+function mapRoleLabel(
+  rawRole: string
+): { role: AgentRoleId; speakerLabel?: string } | null {
   const normalized = rawRole
     .trim()
     .replace(/:+$/, '')
     .replace(/^\[|\]$/g, '')
+    .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase();
+
   if (normalized === 'ba' || normalized.includes('business analyst')) {
-    return 'ba';
+    return { role: 'ba' };
+  }
+
+  const archMatch = normalized.match(/^architect(?:\s*([ab12]))?$/i);
+  if (archMatch) {
+    const suffix = archMatch[1]?.toLowerCase();
+    if (suffix === 'a' || suffix === '1') {
+      return { role: 'architect', speakerLabel: 'Architect A' };
+    }
+    if (suffix === 'b' || suffix === '2') {
+      return { role: 'architect', speakerLabel: 'Architect B' };
+    }
+    return { role: 'architect' };
   }
   if (normalized.includes('architect')) {
-    return 'architect';
+    return { role: 'architect' };
   }
-  if (normalized === 'dev' || normalized.includes('developer')) {
-    return 'dev';
+
+  const devMatch = normalized.match(/^(?:dev|developer)(?:\s*([123①②③]))?$/i);
+  if (devMatch) {
+    const slot = devMatch[1] ? CIRCLED_NUM_MAP[devMatch[1]] : undefined;
+    return slot
+      ? { role: 'dev', speakerLabel: `Dev ${slot}` }
+      : { role: 'dev' };
+  }
+  if (normalized.includes('developer')) {
+    return { role: 'dev' };
+  }
+
+  const revMatch = normalized.match(
+    /^(?:reviewer|code reviewer|góc)(?:\s*([123①②③]))?$/i
+  );
+  if (revMatch) {
+    const slot = revMatch[1] ? CIRCLED_NUM_MAP[revMatch[1]] : undefined;
+    return slot
+      ? { role: 'reviewer', speakerLabel: `Reviewer ${CIRCLED_SYMBOLS[slot]}` }
+      : { role: 'reviewer' };
   }
   if (normalized.includes('reviewer')) {
-    return 'reviewer';
+    return { role: 'reviewer' };
   }
+
   if (normalized.includes('tester') || normalized.includes('qa')) {
-    return 'tester';
+    return { role: 'tester' };
   }
   if (normalized === 'ceo' || normalized.includes('giám đốc')) {
-    return 'ceo';
+    return { role: 'ceo' };
   }
   return null;
 }
@@ -95,6 +145,7 @@ export function parseDebateMarkdown(rawContent: string): ParsedDebateResult {
   interface OpenMessage {
     round: number;
     role: AgentRoleId;
+    speakerLabel?: string;
     kind: string;
     roleIndent: number;
     firstLine: string;
@@ -150,6 +201,9 @@ export function parseDebateMarkdown(rawContent: string): ParsedDebateResult {
       id: `debate-${currentMsg.round}-${messages.length + 1}`,
       round: currentMsg.round,
       role: currentMsg.role,
+      ...(currentMsg.speakerLabel
+        ? { speakerLabel: currentMsg.speakerLabel }
+        : {}),
       kind: currentMsg.kind || 'Trao đổi',
       content,
       isConsensus: currentMsg.isConsensus,
@@ -215,22 +269,50 @@ export function parseDebateMarkdown(rawContent: string): ParsedDebateResult {
     if (roleMatch) {
       const lineIndent = roleMatch[1].length;
       const rawRole = roleMatch[2] ?? roleMatch[3] ?? '';
-      const roleId = mapRoleLabel(rawRole);
+      const mappedRole = mapRoleLabel(rawRole);
       const afterRole = roleMatch[4];
       const colonIdx = afterRole.indexOf(':');
-      const hasSeparator = colonIdx !== -1 || rawRole.trim().endsWith(':');
+      const roleEndsWithColon = rawRole.trim().endsWith(':');
+      const hasSeparator = colonIdx !== -1 || roleEndsWithColon;
 
       const shouldStartNewMessage =
-        roleId !== null &&
+        mappedRole !== null &&
         hasSeparator &&
         (currentMsg === null || lineIndent <= currentMsg.roleIndent);
 
-      if (shouldStartNewMessage && roleId) {
+      if (shouldStartNewMessage && mappedRole) {
         flushCurrent();
 
         let metaPart = '';
         let contentPart = '';
-        if (colonIdx !== -1) {
+        let useColonAsKind = colonIdx !== -1;
+
+        if (useColonAsKind) {
+          const afterColon = afterRole.slice(colonIdx);
+          const candidateMeta = afterRole.slice(0, colonIdx);
+          const candidateClean = candidateMeta
+            .replace(CONSENSUS_TOKEN_GLOBAL_RE, '')
+            .trim();
+          const isUrlOrPathColon =
+            afterColon.startsWith('://') || /^:[\\/]/.test(afterColon);
+
+          if (isUrlOrPathColon) {
+            useColonAsKind = false;
+          } else if (roleEndsWithColon) {
+            const isWrappedKind =
+              /^`[^`]+`$/.test(candidateClean) ||
+              /^\([^)]+\)$/.test(candidateClean);
+            const looksLikePlainKind =
+              candidateClean.length > 0 &&
+              candidateClean.length <= 24 &&
+              !/[\\/.]/.test(candidateClean) &&
+              candidateClean.split(/\s+/).length <= 3 &&
+              !/\b(?:https?|ftp|file)$/i.test(candidateClean);
+            useColonAsKind = isWrappedKind || looksLikePlainKind;
+          }
+        }
+
+        if (useColonAsKind) {
           metaPart = afterRole.slice(0, colonIdx);
           contentPart = afterRole.slice(colonIdx + 1).trim();
         } else {
@@ -266,7 +348,8 @@ export function parseDebateMarkdown(rawContent: string): ParsedDebateResult {
 
         currentMsg = {
           round: currentRound,
-          role: roleId,
+          role: mappedRole.role,
+          speakerLabel: mappedRole.speakerLabel,
           kind: rawKind || 'Trao đổi',
           roleIndent: lineIndent,
           firstLine: cleanContent,

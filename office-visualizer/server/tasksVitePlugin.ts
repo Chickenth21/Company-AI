@@ -26,6 +26,7 @@ function sendJson(res: ServerResponse, statusCode: number, body: unknown): void 
   if (res.writableEnded || res.destroyed) return;
   res.statusCode = statusCode;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Cache-Control', 'no-store');
   res.end(JSON.stringify(body));
 }
@@ -43,6 +44,17 @@ function isAllowedLocalOrigin(req: IncomingMessage): boolean {
   if (!origin) return true;
   try {
     const parsed = new URL(origin);
+    return ALLOWED_ORIGIN_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+function isAllowedLocalHost(req: IncomingMessage): boolean {
+  const host = req.headers.host;
+  if (!host) return true;
+  try {
+    const parsed = new URL(`http://${host}`);
     return ALLOWED_ORIGIN_HOSTS.has(parsed.hostname.toLowerCase());
   } catch {
     return false;
@@ -292,6 +304,7 @@ export function createTasksVitePlugin(
       }, POLL_FALLBACK_MS);
 
       const teardown = (): void => {
+        if (closed) return;
         closed = true;
         if (debounceTimer) {
           clearTimeout(debounceTimer);
@@ -307,10 +320,23 @@ export function createTasksVitePlugin(
         }
         for (const client of sseClients) {
           client.cleanup();
+          if (!client.res.writableEnded && !client.res.destroyed) {
+            try {
+              client.res.end();
+            } catch {
+              // Bỏ qua lỗi socket khi đóng server
+            }
+          }
         }
         sseClients.clear();
       };
 
+      const origServerClose = server.close.bind(server);
+      server.close = async () => {
+        teardown();
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        return origServerClose();
+      };
       server.httpServer?.once('close', teardown);
 
       server.middlewares.use(
@@ -320,6 +346,13 @@ export function createTasksVitePlugin(
 
           if (!pathname.startsWith('/api/')) {
             next();
+            return;
+          }
+
+          if (!isAllowedLocalHost(req)) {
+            sendJson(res, 403, {
+              error: 'Từ chối Host header không thuộc localhost.',
+            });
             return;
           }
 
@@ -498,6 +531,7 @@ export function createTasksVitePlugin(
           if (pathname === '/api/tasks/stream') {
             res.statusCode = 200;
             res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+            res.setHeader('X-Content-Type-Options', 'nosniff');
             res.setHeader('Cache-Control', 'no-cache, no-transform');
             res.setHeader('Connection', 'keep-alive');
             res.flushHeaders?.();

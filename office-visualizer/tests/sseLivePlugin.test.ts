@@ -184,4 +184,123 @@ describe('AC-01, AC-02, AC-03: Layout mapping & Live SSE file-change detection',
     expect(snapshots.length).toBeGreaterThanOrEqual(2);
     expect(snapshots[snapshots.length - 1].tasks[0]?.stage).toBe('WAIT_GATE_1');
   });
+
+  it('AUD-17: server.close() đóng sạch kết nối SSE đang mở và kết thúc ngay', async () => {
+    const tasksRoot = await makeTempTasksRoot();
+    const taskDir = path.join(tasksRoot, '2026-12-14-sse-close');
+    await fs.mkdir(taskDir);
+    await fs.writeFile(
+      path.join(taskDir, 'status.md'),
+      '- **Task:** `SSE Close`\n- **Trạng thái hiện tại:** `BA`\n- **Vòng kiểm định:** `0/3`\n'
+    );
+
+    const server = await createServer({
+      configFile: false,
+      root: os.tmpdir(),
+      logLevel: 'silent',
+      server: { port: 0, host: '127.0.0.1' },
+      plugins: [createTasksVitePlugin(tasksRoot)],
+    });
+    activeServers.push(server);
+    await server.listen();
+
+    const address = server.httpServer?.address();
+    const port = typeof address === 'object' && address ? address.port : 0;
+    expect(port).toBeGreaterThan(0);
+
+    const reqHolder: { current: http.ClientRequest | null } = { current: null };
+    let streamEnded = false;
+
+    await new Promise<void>((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        reqHolder.current?.destroy();
+        reject(new Error('Initial SSE snapshot timeout'));
+      }, 3000);
+
+      const req = http.get(`http://127.0.0.1:${port}/api/tasks/stream`, (res) => {
+        expect(res.statusCode).toBe(200);
+        let buffer = '';
+        res.on('end', () => {
+          streamEnded = true;
+        });
+        res.on('close', () => {
+          streamEnded = true;
+        });
+        res.on('data', (chunk: Buffer) => {
+          buffer += chunk.toString('utf8');
+          if (buffer.includes('event: snapshot')) {
+            clearTimeout(timeout);
+            resolve();
+          }
+        });
+      });
+      reqHolder.current = req;
+      req.on('error', () => {
+        // Bỏ qua lỗi socket khi server đóng
+      });
+    });
+
+    // Giữ kết nối SSE đang mở rồi gọi server.close() -> phải đóng kết nối SSE và thoát trong <= 1500ms
+    const closeOutcome = await Promise.race([
+      server.close().then(() => 'closed' as const),
+      new Promise<'timeout'>((resolve) =>
+        setTimeout(() => resolve('timeout'), 1500)
+      ),
+    ]);
+
+    // Xóa khỏi activeServers nếu đã đóng xong để afterEach không đóng lại
+    if (closeOutcome === 'closed') {
+      const idx = activeServers.indexOf(server);
+      if (idx !== -1) activeServers.splice(idx, 1);
+    }
+    reqHolder.current?.destroy();
+
+    expect(closeOutcome).toBe('closed');
+    expect(streamEnded).toBe(true);
+  });
+
+  it('R-04: response SSE /api/tasks/stream có header X-Content-Type-Options: nosniff', async () => {
+    const tasksRoot = await makeTempTasksRoot();
+    const server = await createServer({
+      configFile: false,
+      root: os.tmpdir(),
+      logLevel: 'silent',
+      server: { port: 0, host: '127.0.0.1' },
+      plugins: [createTasksVitePlugin(tasksRoot)],
+    });
+    activeServers.push(server);
+    await server.listen();
+
+    const address = server.httpServer?.address();
+    const port = typeof address === 'object' && address ? address.port : 0;
+    expect(port).toBeGreaterThan(0);
+
+    const headerValue = await new Promise<string | string[] | undefined>(
+      (resolve, reject) => {
+        const timeout = setTimeout(() => {
+          req.destroy();
+          reject(new Error('SSE header check timeout'));
+        }, 3000);
+
+        const req = http.get(
+          `http://127.0.0.1:${port}/api/tasks/stream`,
+          (res) => {
+            expect(res.statusCode).toBe(200);
+            clearTimeout(timeout);
+            const nosniff = res.headers['x-content-type-options'];
+            req.destroy();
+            resolve(nosniff);
+          }
+        );
+        req.on('error', (err: NodeJS.ErrnoException) => {
+          if (err.code !== 'ECONNRESET') {
+            clearTimeout(timeout);
+            reject(err);
+          }
+        });
+      }
+    );
+
+    expect(headerValue).toBe('nosniff');
+  });
 });

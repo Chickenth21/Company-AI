@@ -194,4 +194,67 @@ describe('debateParser, anti-self-debate & walking waypoints', () => {
     expect(parsedMid.resolved).toBe(false);
     expect(parsedMid.messages[0].isConsensus).toBe(false);
   });
+
+  it('AUD-03 & EC-02: giữ nguyên speakerLabel Architect A/B, Dev 1..3, Reviewer ①②③ và không cắt nhầm dấu : trong URL/Windows path', () => {
+    const raw = `## Lượt 1
+- **[Architect A]** \`Phương án A\`: Thiết kế tách module staffRoster.
+- **[architect b]** \`Phương án B\`: Đề xuất chia 3 lát cắt song song.
+- **[Dev 1]** \`Triển khai\`: Hoàn thiện slice server.
+- **dev 2:** \`Triển khai\`: Hoàn thiện slice 3D.
+- **[Developer 3]** \`Triển khai\`: Hoàn thiện slice UI.
+- **[Reviewer ①]** \`Spec & AC\`: Đạt AC-01 và AC-02.
+- **[Góc 2]** \`Bảo mật\`: Không đụng Vùng Cấm.
+- **reviewer 3:** \`Hiệu năng\`: Shared pool ổn định.
+- **[BA]:** Xem https://a.b/docs và D:\\CongTyAI\\src\\app.ts nhé.
+- **[BA]** \`Chốt\`: Thống nhất phương án A. [ĐÃ CHỐT]
+`;
+    const parsed = parseDebateMarkdown(raw);
+    expect(parsed.messages).toHaveLength(10);
+    expect(parsed.resolved).toBe(true);
+    expect(parsed.participants).toEqual(['architect', 'dev', 'reviewer', 'ba']);
+
+    expect(parsed.messages[0]).toMatchObject({
+      role: 'architect',
+      speakerLabel: 'Architect A',
+    });
+    expect(parsed.messages[1]).toMatchObject({
+      role: 'architect',
+      speakerLabel: 'Architect B',
+    });
+    expect(parsed.messages[2]).toMatchObject({
+      role: 'dev',
+      speakerLabel: 'Dev 1',
+    });
+    expect(parsed.messages[3]).toMatchObject({
+      role: 'dev',
+      speakerLabel: 'Dev 2',
+    });
+    expect(parsed.messages[4]).toMatchObject({
+      role: 'dev',
+      speakerLabel: 'Dev 3',
+    });
+    expect(parsed.messages[5]).toMatchObject({
+      role: 'reviewer',
+      speakerLabel: 'Reviewer ①',
+    });
+    expect(parsed.messages[6]).toMatchObject({
+      role: 'reviewer',
+      speakerLabel: 'Reviewer ②',
+    });
+    expect(parsed.messages[7]).toMatchObject({
+      role: 'reviewer',
+      speakerLabel: 'Reviewer ③',
+    });
+
+    // Không cắt nhầm ':' trong URL hoặc đường dẫn Windows khi nhãn kết thúc bằng ':'
+    expect(parsed.messages[8]).toMatchObject({
+      role: 'ba',
+      kind: 'Trao đổi',
+    });
+    expect(parsed.messages[8].content).toContain('https://a.b/docs');
+    expect(parsed.messages[8].content).toContain('D:\\CongTyAI\\src\\app.ts');
+
+    // Nhãn gốc không có hậu tố phụ -> không gán speakerLabel giả
+    expect((parsed.messages[9] as { speakerLabel?: string }).speakerLabel).toBeUndefined();
+  });
 });

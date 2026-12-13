@@ -9,7 +9,7 @@ import {
   Play,
   Square,
 } from 'lucide-react';
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
@@ -17,6 +17,7 @@ import {
   VISUAL_STATE_COLORS,
   getRoleVisualState,
 } from '../scene/officeLayout';
+import { deriveExtendedStaff } from '../scene/staffRoster';
 import type {
   AgentRoleId,
   DocumentKey,
@@ -82,9 +83,37 @@ export function InspectorPanel({
   onToggleCollapse,
 }: InspectorPanelProps) {
   const [roleFilter, setRoleFilter] = useState<'all' | AgentRoleId>('all');
+  const [speakerFilter, setSpeakerFilter] = useState<string>('all');
   const docScrollRef = useRef<HTMLDivElement | null>(null);
   const lastViewKeyRef = useRef<string>('');
   const activeCardRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setRoleFilter('all');
+    setSpeakerFilter('all');
+  }, [task?.slug]);
+
+  const roster = useMemo(
+    () => deriveExtendedStaff(task, meetingRoles, replayPhase !== 'idle'),
+    [task, meetingRoles, replayPhase]
+  );
+
+  const debateMessages = useMemo(
+    () => task?.debateMessages ?? [],
+    [task?.debateMessages]
+  );
+
+  const speakerOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const msg of debateMessages) {
+      const key = msg.speakerLabel ?? msg.role;
+      const label = msg.speakerLabel ?? ROLE_BY_ID[msg.role]?.shortLabel ?? msg.role;
+      if (!seen.has(key)) {
+        seen.set(key, label);
+      }
+    }
+    return Array.from(seen.entries());
+  }, [debateMessages]);
 
   // Chỉ reset cuộn khi người dùng đổi task hoặc đổi tài liệu đang xem
   useEffect(() => {
@@ -122,15 +151,24 @@ export function InspectorPanel({
   }
 
   const roleMeta = ROLE_BY_ID[selectedRole];
-  const roleState = getRoleVisualState(
+  let roleState = getRoleVisualState(
     task,
     selectedRole,
     meetingRoles,
     replayPhase !== 'idle'
   );
+  if (selectedRole === 'tester' && roster.isTestFirstActive && roleState === 'idle') {
+    roleState = 'working';
+  }
   const stateMeta = VISUAL_STATE_COLORS[roleState];
+  const headerSubMembers = roster.membersByBaseRole[selectedRole] ?? [];
   const currentDoc = task?.documents[selectedDocKey];
-  const debateMessages = task?.debateMessages ?? [];
+  const visibleDebateMessages = debateMessages
+    .map((msg, idx) => ({ msg, idx }))
+    .filter(
+      ({ msg }) =>
+        speakerFilter === 'all' || (msg.speakerLabel ?? msg.role) === speakerFilter
+    );
   const filteredActivities = (task?.activities ?? []).filter(
     (act) => roleFilter === 'all' || act.role === roleFilter
   );
@@ -152,9 +190,24 @@ export function InspectorPanel({
           <div className="inspector-subtitle">
             {roleMeta.subtitle} •{' '}
             <span className="state-text" data-state={roleState}>
-              {stateMeta.label}
+              {selectedRole === 'tester' && roster.isTestFirstActive
+                ? 'Test-First (Đang viết Test Plan)'
+                : stateMeta.label}
             </span>
           </div>
+          {headerSubMembers.length > 0 && (
+            <div className="inspector-substaff-chips">
+              {headerSubMembers.map((member) => (
+                <span
+                  key={member.id}
+                  className="substaff-chip"
+                  data-state={member.state}
+                >
+                  {member.label}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
         <button
           type="button"
@@ -310,8 +363,30 @@ export function InspectorPanel({
             </span>
           </div>
 
+          {speakerOptions.length > 0 && (
+            <div className="chat-filter-bar">
+              <label htmlFor="chat-speaker-filter" className="chat-filter-label">
+                Người nói:
+              </label>
+              <select
+                id="chat-speaker-filter"
+                aria-label="Lọc tin nhắn theo người nói"
+                className="chat-speaker-select"
+                value={speakerFilter}
+                onChange={(e) => setSpeakerFilter(e.target.value)}
+              >
+                <option value="all">Tất cả ({debateMessages.length})</option>
+                {speakerOptions.map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div className="debate-chat-list" data-testid="debate-chat-list">
-            {debateMessages.length === 0 ? (
+            {visibleDebateMessages.length === 0 ? (
               <div className="empty-doc-state">
                 <strong>Chưa có nhật ký thảo luận</strong>
                 <p>
@@ -320,8 +395,10 @@ export function InspectorPanel({
                 </p>
               </div>
             ) : (
-              debateMessages.map((msg, idx) => {
+              visibleDebateMessages.map(({ msg, idx }) => {
                 const role = ROLE_BY_ID[msg.role];
+                const displaySpeaker =
+                  msg.speakerLabel ?? role?.shortLabel ?? msg.role;
                 const isReplaySpeaker =
                   replayPhase === 'speaking' && replayIndex === idx;
                 const isLiveSpeaker =
@@ -341,7 +418,7 @@ export function InspectorPanel({
                         className="debate-avatar-badge"
                         style={{ backgroundColor: role?.accentHex ?? '#475569' }}
                       >
-                        {role?.shortLabel ?? msg.role}
+                        {displaySpeaker}
                       </span>
                       <span className="debate-round-tag">Lượt {msg.round}</span>
                       <span className="debate-kind-tag">{msg.kind}</span>

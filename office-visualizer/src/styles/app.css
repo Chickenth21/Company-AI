@@ -1204,6 +1204,7 @@ input:focus-visible,
 .markdown-content {
   font-size: 13px;
   line-height: 1.58;
+  overflow-wrap: anywhere;
 }
 
 .markdown-content h1,
@@ -1234,6 +1235,15 @@ input:focus-visible,
   padding: 1px 4px;
   border-radius: 4px;
   font-size: 12px;
+}
+
+.markdown-content pre {
+  margin: 8px 0;
+  padding: 8px 10px;
+  background: #f8fafc;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  overflow-x: auto;
 }
 
 .parse-warning-list {
@@ -1692,4 +1702,87 @@ input:focus-visible,
     border-left: none;
     border-top: 1px solid var(--border-subtle);
   }
+}
+
+.office-subrole-tag {
+  pointer-events: auto;
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  background: rgba(255, 255, 255, 0.94);
+  color: #1e293b;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.office-subrole-tag[data-state='working'],
+.office-subrole-tag[data-state='meeting'] {
+  border-color: #6366f1;
+  color: #312e81;
+}
+
+.station-substaff-chips,
+.inspector-substaff-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.substaff-chip {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(241, 245, 249, 0.95);
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.substaff-chip[data-state='working'],
+.substaff-chip[data-state='meeting'] {
+  background: #eef2ff;
+  border-color: #a5b4fc;
+  color: #3730a3;
+}
+
+.pipeline-mode-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ede9fe;
+  border: 1px solid #c4b5fd;
+  color: #5b21b6;
+  white-space: nowrap;
+}
+
+.chat-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-muted);
+}
+
+.chat-filter-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.chat-speaker-select {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 12px;
 }

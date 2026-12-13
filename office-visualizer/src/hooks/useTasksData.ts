@@ -4,6 +4,7 @@ import {
   buildDemoTaskSnapshot,
 } from '../demo/demoScenarios';
 import { ROLE_BY_ID, STAGE_LABELS } from '../scene/officeLayout';
+import { deriveExtendedStaff } from '../scene/staffRoster';
 import type {
   AgentRoleId,
   ConnectionStatus,
@@ -693,15 +694,24 @@ export function useTasksData(initialMode: DataMode = 'live'): UseTasksDataResult
       const stageLabel = STAGE_LABELS[activeTask.stage] ?? activeTask.stage;
       const roleLabel =
         ROLE_BY_ID[activeTask.activeRole]?.shortLabel ?? activeTask.activeRole;
+      const roster = deriveExtendedStaff(activeTask);
 
       if (prev.stage !== activeTask.stage) {
         let message = `${roleLabel} → Chuyển sang pha ${stageLabel}`;
         let level: LiveToastEvent['level'] = 'info';
 
         if (activeTask.stage === 'DEBATE') {
-          message = 'BA & Architect vào Phòng Họp phản biện';
+          message = roster.isDoAll
+            ? 'BA, Architect A & Architect B vào Phòng Họp phản biện'
+            : 'BA & Architect vào Phòng Họp phản biện';
         } else if (activeTask.stage === 'DONE') {
-          message = `Hoàn tất tác vụ — PASS vòng ${activeTask.loopCount}/${activeTask.maxLoops}`;
+          if (activeTask.flow === 'Fast Track') {
+            message = 'Hoàn tất Fast Track — Tester đã kiểm thử nghiệm thu';
+          } else if (roster.isAudit) {
+            message = 'Hoàn tất Review / Audit tổng hợp';
+          } else {
+            message = `Hoàn tất tác vụ — PASS vòng ${activeTask.loopCount}/${activeTask.maxLoops}`;
+          }
           level = 'success';
         } else if (activeTask.stage === 'ESCALATED') {
           message = `Ngắt mạch vòng ${activeTask.loopCount}/${activeTask.maxLoops} — Cần Giám đốc quyết định`;
@@ -724,7 +734,9 @@ export function useTasksData(initialMode: DataMode = 'live'): UseTasksDataResult
         const latestMsg = activeTask.debateMessages[debateCount - 1];
         if (latestMsg) {
           const speakerLabel =
-            ROLE_BY_ID[latestMsg.role]?.shortLabel ?? latestMsg.role;
+            latestMsg.speakerLabel ??
+            ROLE_BY_ID[latestMsg.role]?.shortLabel ??
+            latestMsg.role;
           const snippet =
             latestMsg.content.length > 72
               ? `${latestMsg.content.slice(0, 69)}...`

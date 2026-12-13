@@ -305,4 +305,76 @@ describe('Multi-Project Registry & Hot-Swap Watcher (AC-03..AC-06)', () => {
       (JSON.parse(reselectB.body) as ProjectsPayload).activeProjectId
     ).toBe(bId);
   });
+
+  it('AUD-16: chặn Host header ngoài localhost (403) và gắn X-Content-Type-Options nosniff', async () => {
+    const projectA = await makeTempDir('host-sec-');
+    const tasksA = path.join(projectA, '.agents', 'tasks');
+    await fs.mkdir(tasksA, { recursive: true });
+
+    const server = await createServer({
+      configFile: false,
+      root: os.tmpdir(),
+      logLevel: 'silent',
+      server: { port: 0, host: '127.0.0.1' },
+      plugins: [createTasksVitePlugin(tasksA, { defaultName: 'Dự án A' })],
+    });
+    activeServers.push(server);
+    await server.listen();
+
+    const address = server.httpServer?.address();
+    const port = typeof address === 'object' && address ? address.port : 0;
+    expect(port).toBeGreaterThan(0);
+
+    const requestWithHeaders = (
+      reqPath: string,
+      customHeaders?: Record<string, string>
+    ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> =>
+      new Promise((resolve, reject) => {
+        const req = http.request(
+          `http://127.0.0.1:${port}${reqPath}`,
+          { method: 'GET', headers: customHeaders },
+          (res) => {
+            let data = '';
+            res.on('data', (chunk: Buffer) => {
+              data += chunk.toString('utf8');
+            });
+            res.on('end', () => {
+              resolve({
+                status: res.statusCode ?? 0,
+                headers: res.headers,
+                body: data,
+              });
+            });
+          }
+        );
+        req.on('error', reject);
+        req.end();
+      });
+
+    // Host hợp lệ -> 200 kèm X-Content-Type-Options: nosniff
+    const okRes = await requestWithHeaders('/api/tasks', {
+      Host: `localhost:${port}`,
+    });
+    expect(okRes.status).toBe(200);
+    expect(okRes.headers['x-content-type-options']).toBe('nosniff');
+
+    // Host ngoài localhost (DNS rebinding) -> 403 JSON kèm nosniff
+    const evilHost = await requestWithHeaders('/api/tasks', {
+      Host: `evil.attacker.com:${port}`,
+    });
+    expect(evilHost.status).toBe(403);
+    expect(evilHost.headers['x-content-type-options']).toBe('nosniff');
+
+    const ipHost = await requestWithHeaders('/api/projects', {
+      Host: `192.168.1.50:${port}`,
+    });
+    expect(ipHost.status).toBe(403);
+
+    // Error JSON response cũng gắn nosniff
+    const badUri = await requestWithHeaders('/api/tasks/%ZZ', {
+      Host: `127.0.0.1:${port}`,
+    });
+    expect(badUri.status).toBe(400);
+    expect(badUri.headers['x-content-type-options']).toBe('nosniff');
+  });
 });

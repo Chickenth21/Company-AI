@@ -159,4 +159,71 @@ describe('parseStatusMarkdown', () => {
     expect(parsed.handoffFrom).toBe('reviewer');
     expect(parsed.handoffTo).toBe('ceo');
   });
+
+  it('AUD-01: Fast Track ở TEST nối dev -> tester và DONE nối tester -> ceo không còn chuỗi Dev đã tự kiểm tra', () => {
+    const mkDoc = (
+      key: DocumentKey,
+      fileName: string,
+      exists: boolean,
+      updatedAt: string | null
+    ): TaskDocument => ({
+      key,
+      fileName,
+      exists,
+      content: '',
+      updatedAt,
+    });
+    const docs: Record<DocumentKey, TaskDocument> = {
+      status: mkDoc('status', 'status.md', true, '2026-12-14T10:05:00.000Z'),
+      brd: mkDoc('brd', '01-brd.md', false, null),
+      debate_log: mkDoc('debate_log', '01b-debate-log.md', false, null),
+      tech_spec: mkDoc('tech_spec', '02-tech-spec.md', false, null),
+      dev_handoff: mkDoc('dev_handoff', '02b-dev-handoff.md', true, '2026-12-14T10:02:00.000Z'),
+      review_report: mkDoc('review_report', '03-review-report.md', false, null),
+      test_report: mkDoc('test_report', '04-test-report.md', true, '2026-12-14T10:04:00.000Z'),
+      escalation_report: mkDoc('escalation_report', '05-escalation-report.md', false, null),
+    };
+
+    const fastTestRaw = `
+- **Task:** \`Sửa nút bấm\`
+- **Luồng:** \`Fast Track\`
+- **Trạng thái hiện tại:** \`TEST\`
+- **Vòng kiểm định:** \`1/3\`
+`;
+    const parsedTest = parseStatusMarkdown(fastTestRaw, 'fast-test');
+    expect(parsedTest.flow).toBe('Fast Track');
+    expect(parsedTest.stage).toBe('TEST');
+    expect(parsedTest.activeRole).toBe('tester');
+    expect(parsedTest.handoffFrom).toBe('dev');
+    expect(parsedTest.handoffTo).toBe('tester');
+    expect(parsedTest.handoffType).toBe('forward');
+
+    const fastDoneRaw = `
+- **Task:** \`Sửa nút bấm\`
+- **Luồng:** \`Fast Track\`
+- **Trạng thái hiện tại:** \`DONE\`
+- **Vòng kiểm định:** \`1/3\`
+`;
+    const parsedDone = parseStatusMarkdown(fastDoneRaw, 'fast-done');
+    expect(parsedDone.flow).toBe('Fast Track');
+    expect(parsedDone.stage).toBe('DONE');
+    expect(parsedDone.activeRole).toBe('ceo');
+    expect(parsedDone.handoffFrom).toBe('tester');
+    expect(parsedDone.handoffTo).toBe('ceo');
+    expect(parsedDone.handoffType).toBe('forward');
+
+    const events = buildActivityEvents(parsedDone, docs, '2026-12-14T10:05:00.000Z');
+    const doneEvt = events.find((e) => e.id === 'stage-DONE');
+    expect(doneEvt).toBeDefined();
+    expect(doneEvt?.summary).not.toContain('Dev đã tự kiểm tra');
+    expect(doneEvt?.summary).toContain('Tester');
+
+    // Regression: Full Flow vẫn giữ reviewer -> tester ở TEST và tester -> ceo ở DONE
+    const fullTest = parseStatusMarkdown(
+      '- **Task:** `Full`\n- **Luồng:** `Full Flow`\n- **Trạng thái hiện tại:** `TEST`\n- **Vòng kiểm định:** `1/3`\n',
+      'full-test'
+    );
+    expect(fullTest.handoffFrom).toBe('reviewer');
+    expect(fullTest.handoffTo).toBe('tester');
+  });
 });

@@ -10,9 +10,10 @@ import {
   ShieldAlert,
   StepForward,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEMO_SCENARIOS } from '../demo/demoScenarios';
 import { getGateCopyCommand } from '../scene/officeLayout';
+import { deriveExtendedStaff, isAuditTask } from '../scene/staffRoster';
 import type {
   AgentRoleId,
   DataMode,
@@ -103,12 +104,8 @@ export function PipelineBar({
   const currentStage = task?.stage ?? 'IDLE';
   const currentIdx = STAGE_ORDER[currentStage] ?? -1;
   const gateCommand = getGateCopyCommand(currentStage);
-  const isAudit = Boolean(
-    task &&
-      task.documents?.review_report?.exists &&
-      !task.documents?.dev_handoff?.exists &&
-      !task.documents?.test_report?.exists
-  );
+  const isAudit = useMemo(() => isAuditTask(task), [task]);
+  const roster = useMemo(() => deriveExtendedStaff(task), [task]);
 
   useEffect(() => {
     return () => {
@@ -231,7 +228,8 @@ export function PipelineBar({
                 step.stage === 'DEBATE' ||
                 step.stage === 'WAIT_GATE_1' ||
                 step.stage === 'ARCHITECT' ||
-                step.stage === 'WAIT_GATE_2');
+                step.stage === 'WAIT_GATE_2' ||
+                step.stage === 'REVIEW');
             const isAuditSkipped =
               isAudit &&
               (step.stage === 'WAIT_GATE_1' ||
@@ -275,6 +273,21 @@ export function PipelineBar({
               data-testid="loop-counter"
             >
               Vòng: {task.loopCount}/{task.maxLoops}
+            </span>
+          )}
+          {roster.isDoAll && (
+            <span className="pipeline-mode-badge" title="Chế độ Đa Phương Án">
+              A/B • {roster.devs.length || 3} Dev
+            </span>
+          )}
+          {roster.isTestFirstActive && (
+            <span className="pipeline-mode-badge" title="Tester chuẩn bị Test Plan trước khi Dev code">
+              Test-First
+            </span>
+          )}
+          {roster.isParallelReview && (
+            <span className="pipeline-mode-badge" title="Review 3 góc song song">
+              3 góc
             </span>
           )}
         </div>

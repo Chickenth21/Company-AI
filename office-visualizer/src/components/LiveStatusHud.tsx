@@ -1,12 +1,13 @@
 import { Clock } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ROLE_BY_ID,
   STAGE_LABELS,
   VISUAL_STATE_COLORS,
   getRoleVisualState,
 } from '../scene/officeLayout';
-import type { DataMode, TaskSnapshot } from '../types/office';
+import { deriveExtendedStaff } from '../scene/staffRoster';
+import type { AgentRoleId, DataMode, TaskSnapshot } from '../types/office';
 import type { ReplayPhase } from './InspectorPanel';
 
 interface LiveStatusHudProps {
@@ -69,24 +70,57 @@ export function LiveStatusHud({
   const stage = task?.stage ?? 'IDLE';
   const stageLabel = STAGE_LABELS[stage] ?? stage;
   const activeRole = task?.activeRole ?? 'ceo';
+  const debateRoles = useMemo<ReadonlyArray<AgentRoleId>>(
+    () =>
+      stage === 'DEBATE'
+        ? (task?.debateParticipants ?? (['ba', 'architect'] as AgentRoleId[]))
+        : [],
+    [stage, task?.debateParticipants]
+  );
+  const roster = useMemo(
+    () => deriveExtendedStaff(task, debateRoles),
+    [task, debateRoles]
+  );
   const visualState = getRoleVisualState(
     task,
     activeRole,
-    stage === 'DEBATE' ? task?.debateParticipants ?? ['ba', 'architect'] : []
+    debateRoles
   );
   const stateColor = VISUAL_STATE_COLORS[visualState].color;
 
   let actorSummary = 'Đang chờ nhiệm vụ mới';
   if (task) {
     if (stage === 'DEBATE') {
-      const participants =
-        task.debateParticipants.length > 0
-          ? task.debateParticipants
-          : (['ba', 'architect'] as const);
-      const names = participants
-        .map((roleId) => ROLE_BY_ID[roleId]?.shortLabel ?? roleId)
-        .join(' & ');
-      actorSummary = `${names} đang thảo luận`;
+      if (roster.isDoAll && roster.architects.length > 0) {
+        const hasBa =
+          task.debateParticipants.length === 0 ||
+          task.debateParticipants.includes('ba');
+        const archNames = roster.architects.map((a) => a.label).join(' & ');
+        actorSummary = hasBa
+          ? `BA, ${archNames} đang thảo luận`
+          : `${archNames} đang thảo luận`;
+      } else {
+        const participants =
+          task.debateParticipants.length > 0
+            ? task.debateParticipants
+            : (['ba', 'architect'] as const);
+        const names = participants
+          .map((roleId) => ROLE_BY_ID[roleId]?.shortLabel ?? roleId)
+          .join(' & ');
+        actorSummary = `${names} đang thảo luận`;
+      }
+    } else if (stage === 'ARCHITECT') {
+      const archActor =
+        roster.architects.length > 0
+          ? roster.architects.map((a) => a.label).join(' & ')
+          : ROLE_BY_ID[activeRole]?.shortLabel ?? activeRole;
+      actorSummary = roster.isTestFirstActive
+        ? `${archActor} • Tester (Test-First)`
+        : archActor;
+    } else if (stage === 'DEV' && roster.devs.length > 0) {
+      actorSummary = roster.devs.map((d) => d.label).join(', ');
+    } else if (stage === 'REVIEW' && roster.reviewers.length > 0) {
+      actorSummary = roster.reviewers.map((r) => r.label).join(', ');
     } else {
       actorSummary = ROLE_BY_ID[activeRole]?.shortLabel ?? activeRole;
     }

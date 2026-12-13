@@ -241,7 +241,7 @@ export function deriveWorkflowVisuals(
     case 'TEST':
       return {
         activeRole: 'tester',
-        handoffFrom: 'reviewer',
+        handoffFrom: flow === 'Fast Track' ? 'dev' : 'reviewer',
         handoffTo: 'tester',
         handoffType: 'forward',
         isReworkActive: false,
@@ -251,7 +251,7 @@ export function deriveWorkflowVisuals(
         activeRole: 'ceo',
         handoffFrom:
           flow === 'Fast Track'
-            ? 'dev'
+            ? 'tester'
             : isAudit
               ? 'reviewer'
               : 'tester',
@@ -494,7 +494,7 @@ export function buildActivityEvents(
 
   const doneSummary =
     parsed.flow === 'Fast Track'
-      ? 'Hoàn tất Fast Track (Dev đã tự kiểm tra)'
+      ? 'Hoàn tất Fast Track (Tester đã kiểm thử nghiệm thu)'
       : parsed.isAudit
         ? 'Hoàn tất Review / Audit tổng hợp'
         : `Hoàn tất nghiệm thu (PASS tại Vòng ${parsed.loopCount}/3)`;

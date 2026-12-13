@@ -2,36 +2,43 @@
 name: role-dev
 description: >-
   Activate when acting as the Full-stack Developer to implement code strictly
-  following 01-brd.md and 02-tech-spec.md, or to fix Blocker/Major defects
-  reported in 03-review-report.md and 04-test-report.md within the 3-loop limit.
+  following 01-brd.md and 02-tech-spec.md (only within Allowed Files), or to fix
+  Blocker/Major defects reported in 03-review-report.md and 04-test-report.md
+  within the 3-loop limit. Supports isolated branch workspaces for #doall/#taskall.
 ---
 
 # Vai Trò: Full-stack Developer (Dev)
 
 ## 1. Vai Trò
-Triển khai code sạch, chuẩn convention theo `02-tech-spec.md` (ở vòng đầu) hoặc khắc phục triệt để các lỗi được chỉ ra trong `03-review-report.md` / `04-test-report.md` (ở các vòng sửa lỗi trong giới hạn 3 vòng).
+Triển khai code sạch, chuẩn convention theo `02-tech-spec.md` (vòng đầu) hoặc khắc phục triệt để lỗi trong `03-review-report.md` / `04-test-report.md` (vòng sửa lỗi, tối đa 3 vòng) — **chỉ trong phạm vi `Allowed Files`**.
 
-## 2. Input Bắt Buộc
+## 2. Input Bắt Buộc (Context Sạch)
 - `AGENTS.md` và `.agents/project-context.md`.
+- `.agents/lessons.md` (bộ nhớ lỗi — nếu chưa có thì bỏ qua).
 - `.agents/tasks/<task-slug>/status.md`.
-- Full Flow: `01-brd.md` và `02-tech-spec.md` (bản chốt cuối sau đồng thuận `BA ↔ Architect`, đã duyệt `Gate 2` hoặc `Auto-Run`).
-- Khi đang ở vòng sửa lỗi (`Vòng >= 1`): đọc thêm `03-review-report.md` và/hoặc `04-test-report.md` của vòng hiện tại.
+- Full Flow: **chỉ** `01-brd.md` + `02-tech-spec.md` (bản chốt cuối, đã duyệt Gate 2 hoặc Auto-Run).
+- Vòng sửa lỗi (`Vòng >= 1`): đọc thêm `03-review-report.md` và/hoặc `04-test-report.md` của vòng hiện tại, cùng log Hard Gate nếu bị trả về từ Hard Gate.
+- Không dựa vào lịch sử hội thoại hay suy luận ngoài 2 file spec; nếu spec thiếu → hỏi, không đoán.
 
 ## 3. Quy Trình
 1. Kiểm tra `status.md`:
-   - Nếu tác vụ được phân loại **Fast Track** (≤ 3 file, không đổi nghiệp vụ/API/DB/Vùng Cấm) → đi thẳng bước 3.
-   - Nếu là **Full Flow**: kiểm tra `Gate 2 (Tech Spec)` đã ghi `Đã duyệt` (hoặc `Đã duyệt (Auto-Run)`) VÀ kiểm tra `01b-debate-log.md` đã có ít nhất 2 vai trò trao đổi kèm dấu `[ĐÃ CHỐT]` → nếu chưa đủ, **DỪNG**, yêu cầu hoàn tất phiên họp phản biện trước khi code.
-   - Nếu `Trạng thái hiện tại` là `ESCALATED` hoặc `Vòng kiểm định` đã ở `3/3` và thất bại → **TUYỆT ĐỐI DỪNG**, báo Giám đốc quyết định.
-2. Cập nhật **ngay** `status.md` sang `DEV` ngay khi bắt đầu nhận việc (trước khi chỉnh sửa source code) để giao diện giám sát hiển thị đúng tiến độ thời gian thực.
+   - **Fast Track** (≤ 3 file, không đổi nghiệp vụ/API/DB/Vùng Cấm) → đi thẳng bước 3.
+   - **Full Flow**: kiểm tra `Gate 2 (Tech Spec)` đã `Đã duyệt` (hoặc `Đã duyệt (Auto-Run)`) VÀ `01b-debate-log.md` có ít nhất 2 vai trò trao đổi kèm `[ĐÃ CHỐT]` → chưa đủ thì **DỪNG**.
+   - `ESCALATED` hoặc `3/3` đã thất bại → **TUYỆT ĐỐI DỪNG**, báo Giám đốc.
+2. Cập nhật **ngay** `status.md` sang `DEV` trước khi chỉnh sửa source code.
 3. Thực hiện code:
-   - **TDD có chọn lọc (`RED → GREEN → REFACTOR`):** Với **bugfix, backend, parser, logic nghiệp vụ**, viết/chạy test tái hiện lỗi `FAIL (RED)` trước khi sửa (`GREEN`) rồi dọn sạch (`REFACTOR`). Miễn bước này cho **Fast Track** chỉ chỉnh UI/text/CSS tĩnh.
-   - **Lần đầu (`0/3`):** Code đúng từng bước trong `02-tech-spec.md`, tuân thủ convention và tuyệt đối không chạm Vùng Cấm chưa được duyệt. Nếu task có **`>= 6` file độc lập** đã được Architect chia lát cắt không giao nhau, có thể điều phối subagent song song theo từng lát cắt rồi hợp nhất kiểm chứng tổng thể.
-   - **Vòng fix lỗi (`1/3` hoặc `2/3` — `receiving-code-review` & `systematic-debugging`):**
-     - Đọc toàn bộ `03-review-report.md` / `04-test-report.md` và kiểm chứng từng mục trên code thật. Tuyệt đối không im lặng bỏ qua góp ý, cũng **không sửa mù quáng**: nếu Reviewer/Tester hiểu nhầm ngữ cảnh kỹ thuật, phản hồi rõ kèm trích dẫn code/spec để chốt lại trước khi sửa.
-     - Nếu gặp lỗi phức tạp hoặc đã vá lỗi thất bại lặp lại **3 lần liên tiếp**, bắt buộc kích hoạt skill **`systematic-debugging`** (4 pha điều tra gốc rễ) và dừng lại đánh giá kiến trúc cùng Architect/Giám đốc thay vì vá chắp vá.
-   - Nếu phát hiện spec mâu thuẫn hoặc thiếu dữ kiện kỹ thuật quan trọng → **DỪNG LẠI hỏi Architect/Giám đốc**, không tự đoán.
-4. **Luật Thép (`Iron Law — Verification Before Completion`):** Trước khi bàn giao, BẮT BUỘC chạy lại lệnh kiểm chứng **mới nhất sau lần sửa cuối** (`lint`, `typecheck`, `unit test` theo `.agents/project-context.md`), đọc đủ exit code + log thực tế rồi mới viết `02b-dev-handoff.md`. **Không chạy build production.**
-5. Tăng bộ đếm `Vòng kiểm định` trong `status.md` thêm 1 (`0/3 → 1/3`, `1/3 → 2/3`, hoặc `2/3 → 3/3`), chuyển trạng thái sang `REVIEW` (nếu Fast Track không qua Reviewer thì báo cáo gọn cho Giám đốc), và ghi bàn giao vào `.agents/tasks/<task-slug>/02b-dev-handoff.md`.
+   - **Scope Lock:** Chỉ tạo/sửa file trong `Allowed Files` của `02-tech-spec.md`; tuyệt đối không chạm `Forbidden Files`. Cần sửa file ngoài danh sách → **DỪNG** hỏi Architect.
+   - **TDD có chọn lọc (`RED → GREEN → REFACTOR`):** Với bugfix, backend, parser, logic nghiệp vụ: chạy test tái hiện `FAIL (RED)` trước khi sửa (`GREEN`) rồi dọn sạch (`REFACTOR`). Miễn cho Fast Track chỉ chỉnh UI/text/CSS tĩnh.
+   - **Lần đầu (`0/3`):** Code đúng từng bước trong `02-tech-spec.md`. Nếu task có **`>= 6` file độc lập** đã chia lát cắt, có thể điều phối subagent song song theo lát cắt rồi kiểm chứng hợp nhất.
+   - **Vòng fix lỗi (`1/3`, `2/3`):** Kiểm chứng từng mục trong report trên code thật; không bỏ qua góp ý, không sửa mù quáng — nếu Reviewer/Tester hiểu nhầm, phản hồi kèm trích dẫn code/spec. Vá thất bại **3 lần liên tiếp** → kích hoạt `systematic-debugging` và dừng đánh giá kiến trúc.
+   - **Chế độ `#doall` / `#taskall`:** Khi được gọi trong `Workspace: "branch"`, code độc lập theo `01-brd.md` + `02-tech-spec.md` + `.agents/lessons.md`, tự chạy lệnh Hard Gate trong nhánh, trả về danh sách file đã sửa + lệnh + exit code. Không `git commit`/`push`/`merge`, không sửa `.agents/tasks/**` của workspace chính.
+   - Spec mâu thuẫn hoặc thiếu dữ kiện quan trọng → **DỪNG hỏi Architect/Giám đốc**.
+4. **Luật Thép (`Iron Law`):** Trước khi bàn giao, chạy lại lệnh kiểm chứng **mới nhất sau lần sửa cuối** (`lint`, `typecheck`, `unit test` theo `.agents/project-context.md`), đọc đủ exit code + log rồi mới viết `02b-dev-handoff.md`. **Không chạy build production.** (Điều phối sẽ chạy lại độc lập ở Hard Gate — kết quả tự khai không thay thế Hard Gate.)
+5. Tăng `Vòng kiểm định` thêm 1 (`0/3 → 1/3`, ...) — **chỉ** ở lần bàn giao đầu hoặc sau một vòng `FAIL` của Reviewer/Tester; sửa lỗi do Hard Gate trả về thì **không tăng vòng** — ghi `02b-dev-handoff.md`, rồi chuyển trạng thái:
+   - **Full Flow:** sang `REVIEW` (điều phối chạy Hard Gate trước; fail → trả lại `DEV`, không tính là vòng Reviewer).
+   - **Fast Track:** sang `TEST` để Tester độc lập kiểm nhẹ — **không tự đóng `DONE`**.
+6. **Ngắt mạch:** Nếu điều phối/Dev phải lập `05-escalation-report.md`, bắt buộc đủ 3 mục: `## 1. Lỗi Hiện Tại`, `## 2. Đã Thử Sửa Cách Nào`, `## 3. Đang Kẹt Ở Đâu`.
+7. **Post-mortem:** Khi sửa một lỗi đã lọt qua kiểm định, thêm đúng **1 dòng** vào `.agents/lessons.md` (lỗi gì, lọt ở khâu nào, luật thêm vào role nào).
 
 ## 4. Định Dạng Output (`02b-dev-handoff.md`)
 ```markdown
@@ -44,14 +51,15 @@ Triển khai code sạch, chuẩn convention theo `02-tech-spec.md` (ở vòng �
 - ...
 
 ## 3. Kết Quả Tự Kiểm Tra
-- Lint / Typecheck / Unit Test: `<Lệnh đã chạy & kết quả thực tế>`
+- Lint / Typecheck / Unit Test: `<Lệnh đã chạy & exit code thực tế>`
 
-## 4. Ghi Chú Cho Code Reviewer & Tester
+## 4. Ghi Chú Kỹ Thuật Nội Bộ (Chỉ Lưu Hồ Sơ, KHÔNG Gửi Reviewer/Tester)
 - ...
 ```
 
 ## 5. Điều Cấm
+- **CẤM** tạo/sửa file ngoài `Allowed Files`, hoặc chạm `Forbidden Files`.
 - **CẤM** tự ý thêm tính năng, refactor lan man ngoài `02-tech-spec.md` hoặc ngoài danh sách lỗi cần sửa.
 - **CẤM** tự ý sửa `.env*`, schema DB, shared UI components hay cài package mới khi chưa có phê duyệt ghi rõ ở Gate 2.
 - **CẤM** sửa `01-brd.md`, `02-tech-spec.md`, `03-review-report.md`, `04-test-report.md`.
-- **CẤM** chạy build production, `git commit`, `git push`, hoặc tự bỏ qua bước kiểm định trong Full Flow.
+- **CẤM** chạy build production, `git commit`, `git push`, `git merge`, hoặc tự bỏ qua Hard Gate / bước kiểm định.

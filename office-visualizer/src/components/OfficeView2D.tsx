@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import {
   OFFICE_ROOMS,
   ROLE_STATIONS,
@@ -5,6 +6,7 @@ import {
   getRoleVisualState,
   getSpeechBubbleText,
 } from '../scene/officeLayout';
+import { deriveExtendedStaff } from '../scene/staffRoster';
 import type { AgentRoleId, TaskSnapshot } from '../types/office';
 
 interface OfficeView2DProps {
@@ -26,6 +28,10 @@ export function OfficeView2D({
   speakerText = null,
   onSelectRole,
 }: OfficeView2DProps) {
+  const roster = useMemo(
+    () => deriveExtendedStaff(task, meetingRoles, overrideMeetingRoles),
+    [task, meetingRoles, overrideMeetingRoles]
+  );
   const meetingSet = new Set(meetingRoles);
   const deskStations = ROLE_STATIONS.filter((station) => {
     const inMeeting =
@@ -55,19 +61,26 @@ export function OfficeView2D({
     station: (typeof ROLE_STATIONS)[number],
     isInMeeting: boolean
   ) => {
-    const state = getRoleVisualState(
+    let state = getRoleVisualState(
       task,
       station.id,
       meetingRoles,
       overrideMeetingRoles
     );
+    if (station.id === 'tester' && roster.isTestFirstActive && state === 'idle') {
+      state = 'working';
+    }
     const stateMeta = VISUAL_STATE_COLORS[state];
-    const bubble = getSpeechBubbleText(
+    let bubble = getSpeechBubbleText(
       task,
       station.id,
       speakerRole,
       speakerText
     );
+    if (station.id === 'tester' && roster.isTestFirstActive && !bubble) {
+      bubble = 'Đang chuẩn bị 04-test-report.md (Test Plan)';
+    }
+    const subMembers = roster.membersByBaseRole[station.id] ?? [];
     const isSelected = station.id === selectedRole;
 
     return (
@@ -103,8 +116,23 @@ export function OfficeView2D({
           <div className="station-card-subtitle">{station.subtitle}</div>
         )}
         <div className="station-state-pill" data-state={state}>
-          {stateMeta.label}
+          {station.id === 'tester' && roster.isTestFirstActive
+            ? 'Test-First'
+            : stateMeta.label}
         </div>
+        {subMembers.length > 0 && (
+          <div className="station-substaff-chips">
+            {subMembers.map((member) => (
+              <span
+                key={member.id}
+                className="substaff-chip"
+                data-state={member.state}
+              >
+                {member.label}
+              </span>
+            ))}
+          </div>
+        )}
         {bubble && (
           <div className="station-bubble-2d" data-state={state}>
             {bubble}

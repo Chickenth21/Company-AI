@@ -55,6 +55,7 @@ export interface DebateMessage {
   id: string;
   round: number;
   role: AgentRoleId;
+  speakerLabel?: string;
   kind: string;
   content: string;
   isConsensus: boolean;
