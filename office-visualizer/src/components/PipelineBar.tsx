@@ -13,7 +13,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DEMO_SCENARIOS } from '../demo/demoScenarios';
 import { getGateCopyCommand } from '../scene/officeLayout';
-import { deriveExtendedStaff, isAuditTask } from '../scene/staffRoster';
+import { deriveExtendedStaff } from '../scene/staffRoster';
 import type {
   AgentRoleId,
   DataMode,
@@ -104,8 +104,8 @@ export function PipelineBar({
   const currentStage = task?.stage ?? 'IDLE';
   const currentIdx = STAGE_ORDER[currentStage] ?? -1;
   const gateCommand = getGateCopyCommand(currentStage);
-  const isAudit = useMemo(() => isAuditTask(task), [task]);
   const roster = useMemo(() => deriveExtendedStaff(task), [task]);
+  const isAudit = roster.isAudit;
 
   useEffect(() => {
     return () => {

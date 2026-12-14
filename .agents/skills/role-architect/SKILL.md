@@ -39,7 +39,7 @@ Tiếp nhận `01-brd.md` từ BA, khảo sát codebase thực tế, **thẩm đ
 7. **Post-mortem:** Nếu lỗi lọt do spec thiếu phạm vi/thiết kế sai, thêm đúng **1 dòng** vào `.agents/lessons.md`.
 
 ## 5. Chế Độ Đa Phương Án (`#doall` / `#taskall`) — 2 Architect Độc Lập
-- Điều phối gọi **2 `role-architect` subagent độc lập** (không đọc bản của nhau), mỗi bên viết phương án A/B vào `01b-debate-log.md` (`- **[Architect]** \`Phương án A\`: ...`) gồm danh sách file, Vùng Cấm, rủi ro hiệu năng.
+- Điều phối gọi **2 `role-architect` subagent độc lập** (không đọc bản của nhau), mỗi bên viết phương án A/B ra file nháp riêng hoặc trả qua `send_message` (gồm danh sách file, Vùng Cấm, rủi ro hiệu năng), rồi điều phối ghi tuần tự vào `01b-debate-log.md` (`- **[Architect]** \`Phương án A\`: ...`).
 - Chọn **1** phương án làm `02-tech-spec.md` theo **bảng tiêu chí cố định** (xét tuần tự, tiêu chí trước thắng thì dừng):
 
 | Thứ tự | Tiêu chí | Phương án thắng |

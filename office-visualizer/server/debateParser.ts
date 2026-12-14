@@ -295,8 +295,13 @@ export function parseDebateMarkdown(rawContent: string): ParsedDebateResult {
             .trim();
           const isUrlOrPathColon =
             afterColon.startsWith('://') || /^:[\\/]/.test(afterColon);
+          const isHostPortColon =
+            /^:\d+(?:[/?#\s.,;)\]]|$)/.test(afterColon) &&
+            !/\s/.test(candidateClean) &&
+            !candidateClean.startsWith('`') &&
+            !candidateClean.startsWith('(');
 
-          if (isUrlOrPathColon) {
+          if (isUrlOrPathColon || isHostPortColon) {
             useColonAsKind = false;
           } else if (roleEndsWithColon) {
             const isWrappedKind =

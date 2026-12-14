@@ -115,6 +115,17 @@ export function InspectorPanel({
     return Array.from(seen.entries());
   }, [debateMessages]);
 
+  const hasSpeakerOption =
+    speakerFilter === 'all' ||
+    speakerOptions.some(([key]) => key === speakerFilter);
+  const effectiveSpeakerFilter = hasSpeakerOption ? speakerFilter : 'all';
+
+  useEffect(() => {
+    if (!hasSpeakerOption) {
+      setSpeakerFilter('all');
+    }
+  }, [hasSpeakerOption]);
+
   // Chỉ reset cuộn khi người dùng đổi task hoặc đổi tài liệu đang xem
   useEffect(() => {
     const viewKey = `${task?.slug ?? 'none'}:${selectedDocKey}`;
@@ -167,7 +178,8 @@ export function InspectorPanel({
     .map((msg, idx) => ({ msg, idx }))
     .filter(
       ({ msg }) =>
-        speakerFilter === 'all' || (msg.speakerLabel ?? msg.role) === speakerFilter
+        effectiveSpeakerFilter === 'all' ||
+        (msg.speakerLabel ?? msg.role) === effectiveSpeakerFilter
     );
   const filteredActivities = (task?.activities ?? []).filter(
     (act) => roleFilter === 'all' || act.role === roleFilter
@@ -372,7 +384,7 @@ export function InspectorPanel({
                 id="chat-speaker-filter"
                 aria-label="Lọc tin nhắn theo người nói"
                 className="chat-speaker-select"
-                value={speakerFilter}
+                value={effectiveSpeakerFilter}
                 onChange={(e) => setSpeakerFilter(e.target.value)}
               >
                 <option value="all">Tất cả ({debateMessages.length})</option>

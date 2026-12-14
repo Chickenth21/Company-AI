@@ -36,15 +36,19 @@ const DOALL_FLOW_RE = /(?:đa\s*phương\s*án|#?doall|#?taskall)/i;
 const ARCHITECT_AB_RE = /\barchitect\s+[ab]\b/i;
 const PARALLEL_REVIEW_RE =
   /chế\s*độ[\s:*`]*3\s*góc|3\s*góc\s*song\s*song|góc\s*[①②③123]|reviewer\s*[①②③123]/i;
-const DEV_SLOT_RE = /\bdev(?:eloper)?\s*[123①②③]\b/i;
-const DEV3_SLOT_RE = /\bdev(?:eloper)?\s*[3③]\b/i;
+const DEV_SLOT_RE = /\bdev(?:eloper)?\s*[123①②③](?!\w)/i;
+const DEV3_SLOT_RE = /\bdev(?:eloper)?\s*[3③](?!\w)/i;
+
+function stripHtmlComments(raw: string): string {
+  return raw.replace(/<!--[\s\S]*?-->/g, '');
+}
 
 /**
  * Kiểm tra task có thuộc luồng Review / Audit hay không, kể cả khi chưa tạo 03-review-report.md.
  */
 export function isAuditTask(task: TaskSnapshot | null): boolean {
   if (!task) return false;
-  const statusContent = task.documents?.status?.content ?? '';
+  const statusContent = stripHtmlComments(task.documents?.status?.content ?? '');
   const flowMatch = statusContent.match(FLOW_FIELD_RE);
   if (flowMatch?.[1] && /(review|audit|kiểm toán)/i.test(flowMatch[1])) {
     return true;
@@ -109,11 +113,11 @@ export function deriveExtendedStaff(
     };
   }
 
-  const statusContent = task.documents?.status?.content ?? '';
-  const debateContent = task.documents?.debate_log?.content ?? '';
-  const specContent = task.documents?.tech_spec?.content ?? '';
-  const reviewContent = task.documents?.review_report?.content ?? '';
-  const testContent = task.documents?.test_report?.content ?? '';
+  const statusContent = stripHtmlComments(task.documents?.status?.content ?? '');
+  const debateContent = stripHtmlComments(task.documents?.debate_log?.content ?? '');
+  const specContent = stripHtmlComments(task.documents?.tech_spec?.content ?? '');
+  const reviewContent = stripHtmlComments(task.documents?.review_report?.content ?? '');
+  const testContent = stripHtmlComments(task.documents?.test_report?.content ?? '');
 
   const flowValue = statusContent.match(FLOW_FIELD_RE)?.[1] ?? '';
   const isAudit = isAuditTask(task);
@@ -149,11 +153,14 @@ export function deriveExtendedStaff(
     meetingRoles,
     overrideMeetingRoles
   );
-  const archState: AgentVisualState =
-    task.stage === 'ARCHITECT'
+  const archState: AgentVisualState = overrideMeetingRoles
+    ? meetingRoles.includes('architect')
+      ? 'meeting'
+      : 'idle'
+    : task.stage === 'ARCHITECT'
       ? 'working'
-      : task.stage === 'DEBATE' && !overrideMeetingRoles
-        ? 'meeting'
+      : task.stage === 'DEBATE' && !meetingRoles.includes('architect')
+        ? 'idle'
         : baseArchState;
 
   const architects: ExtendedStaffMember[] = isDoAll

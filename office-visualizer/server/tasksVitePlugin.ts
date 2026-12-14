@@ -13,6 +13,7 @@ import {
 export const WATCH_DEBOUNCE_MS = 80;
 export const POLL_FALLBACK_MS = 1000;
 export const POLL_WATCHER_ACTIVE_MS = 5000;
+export const MAX_SSE_CLIENTS = 32;
 const MAX_JSON_BODY_BYTES = 16 * 1024;
 const ALLOWED_ORIGIN_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 
@@ -20,6 +21,7 @@ export interface TasksPluginOptions {
   registryPath?: string;
   defaultName?: string;
   forceDefaultActive?: boolean;
+  maxSseClients?: number;
 }
 
 function sendJson(res: ServerResponse, statusCode: number, body: unknown): void {
@@ -44,18 +46,31 @@ function isAllowedLocalOrigin(req: IncomingMessage): boolean {
   if (!origin) return true;
   try {
     const parsed = new URL(origin);
-    return ALLOWED_ORIGIN_HOSTS.has(parsed.hostname.toLowerCase());
+    return (
+      parsed.username === '' &&
+      parsed.password === '' &&
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      ALLOWED_ORIGIN_HOSTS.has(parsed.hostname.toLowerCase())
+    );
   } catch {
     return false;
   }
 }
 
 function isAllowedLocalHost(req: IncomingMessage): boolean {
-  const host = req.headers.host;
-  if (!host) return true;
+  if (typeof req.headers.host !== 'string') return false;
+  const host = req.headers.host.trim();
+  if (!host || /[@/?#\\\s]/.test(host)) return false;
   try {
     const parsed = new URL(`http://${host}`);
-    return ALLOWED_ORIGIN_HOSTS.has(parsed.hostname.toLowerCase());
+    return (
+      parsed.username === '' &&
+      parsed.password === '' &&
+      parsed.pathname === '/' &&
+      parsed.search === '' &&
+      parsed.hash === '' &&
+      ALLOWED_ORIGIN_HOSTS.has(parsed.hostname.toLowerCase())
+    );
   } catch {
     return false;
   }
@@ -356,6 +371,13 @@ export function createTasksVitePlugin(
             return;
           }
 
+          if (!isAllowedLocalOrigin(req)) {
+            sendJson(res, 403, {
+              error: 'Từ chối yêu cầu từ nguồn (Origin) bên ngoài.',
+            });
+            return;
+          }
+
           // Quản lý danh sách dự án theo dõi (/api/projects*) — chỉ cho phép Origin cục bộ
           if (pathname === '/api/projects') {
             if (req.method === 'GET') {
@@ -363,12 +385,6 @@ export function createTasksVitePlugin(
               return;
             }
             if (req.method === 'POST') {
-              if (!isAllowedLocalOrigin(req)) {
-                sendJson(res, 403, {
-                  error: 'Từ chối yêu cầu từ nguồn (Origin) bên ngoài.',
-                });
-                return;
-              }
               if (!hasJsonContentType(req)) {
                 sendJson(res, 415, {
                   error: 'Content-Type bắt buộc là application/json.',
@@ -421,12 +437,6 @@ export function createTasksVitePlugin(
               sendJson(res, 405, { error: 'Chỉ hỗ trợ POST cho /select.' });
               return;
             }
-            if (!isAllowedLocalOrigin(req)) {
-              sendJson(res, 403, {
-                error: 'Từ chối yêu cầu từ nguồn (Origin) bên ngoài.',
-              });
-              return;
-            }
             if (!hasJsonContentType(req)) {
               sendJson(res, 415, {
                 error: 'Content-Type bắt buộc là application/json.',
@@ -466,12 +476,6 @@ export function createTasksVitePlugin(
           if (pathname.startsWith('/api/projects/')) {
             if (req.method !== 'DELETE') {
               sendJson(res, 405, { error: 'Chỉ hỗ trợ DELETE theo mã dự án.' });
-              return;
-            }
-            if (!isAllowedLocalOrigin(req)) {
-              sendJson(res, 403, {
-                error: 'Từ chối yêu cầu từ nguồn (Origin) bên ngoài.',
-              });
               return;
             }
             const rawId = safeDecodeURIComponent(
@@ -529,6 +533,14 @@ export function createTasksVitePlugin(
           }
 
           if (pathname === '/api/tasks/stream') {
+            const maxClients = options.maxSseClients ?? MAX_SSE_CLIENTS;
+            if (sseClients.size >= maxClients) {
+              sendJson(res, 429, {
+                error: 'Quá nhiều kết nối SSE đồng thời.',
+              });
+              return;
+            }
+
             res.statusCode = 200;
             res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
             res.setHeader('X-Content-Type-Options', 'nosniff');

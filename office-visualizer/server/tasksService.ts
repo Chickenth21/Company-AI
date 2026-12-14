@@ -26,6 +26,8 @@ const DOCUMENT_WHITELIST: ReadonlyArray<{ key: DocumentKey; fileName: string }> 
   { key: 'escalation_report', fileName: '05-escalation-report.md' },
 ];
 
+export const MAX_TASK_CACHE_ENTRIES = 200;
+
 interface CachedTaskEntry {
   signature: string;
   snapshot: TaskSnapshot;
@@ -35,6 +37,32 @@ const taskSnapshotCache = new Map<string, CachedTaskEntry>();
 
 export function clearTasksServiceCache(): void {
   taskSnapshotCache.clear();
+}
+
+export function getTasksServiceCacheSize(): number {
+  return taskSnapshotCache.size;
+}
+
+function setCacheEntry(taskDir: string, entry: CachedTaskEntry): void {
+  taskSnapshotCache.delete(taskDir);
+  taskSnapshotCache.set(taskDir, entry);
+  while (taskSnapshotCache.size > MAX_TASK_CACHE_ENTRIES) {
+    const oldestKey = taskSnapshotCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    taskSnapshotCache.delete(oldestKey);
+  }
+}
+
+function pruneDeletedTasksFromCache(
+  tasksRoot: string,
+  activeTaskDirs?: ReadonlySet<string>
+): void {
+  const resolvedRoot = path.resolve(tasksRoot);
+  for (const key of Array.from(taskSnapshotCache.keys())) {
+    if (path.dirname(key) === resolvedRoot && !activeTaskDirs?.has(key)) {
+      taskSnapshotCache.delete(key);
+    }
+  }
 }
 
 export function isValidTaskSlug(slug: string): boolean {
@@ -75,8 +103,8 @@ async function statWhitelistedFile(
 ): Promise<WhitelistedFileStat> {
   const filePath = path.join(taskDir, fileName);
   try {
-    const stat = await fs.stat(filePath);
-    if (!stat.isFile()) {
+    const stat = await fs.lstat(filePath);
+    if (stat.isSymbolicLink() || !stat.isFile()) {
       return {
         key,
         fileName,
@@ -173,8 +201,9 @@ export async function loadTaskBySlug(
 
   let dirStat;
   try {
-    dirStat = await fs.stat(taskDir);
-    if (!dirStat.isDirectory()) {
+    dirStat = await fs.lstat(taskDir);
+    if (dirStat.isSymbolicLink() || !dirStat.isDirectory()) {
+      taskSnapshotCache.delete(taskDir);
       return null;
     }
   } catch {
@@ -201,6 +230,7 @@ export async function loadTaskBySlug(
 
   const cached = taskSnapshotCache.get(taskDir);
   if (cached && cached.signature === signature) {
+    setCacheEntry(taskDir, cached);
     return cached.snapshot;
   }
 
@@ -292,7 +322,7 @@ export async function loadTaskBySlug(
     contentHash: hash.digest('hex'),
   };
 
-  taskSnapshotCache.set(taskDir, { signature, snapshot });
+  setCacheEntry(taskDir, { signature, snapshot });
   return snapshot;
 }
 
@@ -315,6 +345,7 @@ export async function loadAllTasks(
 
   const exists = await tasksDirectoryExists(tasksRoot);
   if (!exists) {
+    pruneDeletedTasksFromCache(tasksRoot);
     return basePayload([]);
   }
 
@@ -322,12 +353,27 @@ export async function loadAllTasks(
   try {
     entries = await fs.readdir(tasksRoot, { withFileTypes: true });
   } catch {
+    pruneDeletedTasksFromCache(tasksRoot);
     return basePayload([]);
   }
 
   const slugs = entries
-    .filter((entry) => entry.isDirectory() && isValidTaskSlug(entry.name))
+    .filter(
+      (entry) =>
+        !entry.isSymbolicLink() &&
+        entry.isDirectory() &&
+        isValidTaskSlug(entry.name)
+    )
     .map((entry) => entry.name);
+
+  const activeTaskDirs = new Set<string>();
+  for (const slug of slugs) {
+    const safeDir = resolveSafeTaskDir(tasksRoot, slug);
+    if (safeDir) {
+      activeTaskDirs.add(safeDir);
+    }
+  }
+  pruneDeletedTasksFromCache(tasksRoot, activeTaskDirs);
 
   const loaded = await Promise.all(
     slugs.map((slug) => loadTaskBySlug(tasksRoot, slug))

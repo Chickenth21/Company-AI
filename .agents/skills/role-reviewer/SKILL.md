@@ -17,7 +17,7 @@ Kiểm duyệt độc lập thay đổi thực tế **sau khi Hard Gate công c�
 - `AGENTS.md` và `.agents/project-context.md`.
 - `.agents/lessons.md` (bộ nhớ lỗi — nếu chưa có thì bỏ qua).
 - `.agents/tasks/<task-slug>/status.md`, `01-brd.md` (Scope & `AC-xx`), `02-tech-spec.md`.
-- Thay đổi thực tế: `git status` + `git diff` (hoặc đọc trực tiếp codebase nếu là **Review / Audit**).
+- Thay đổi thực tế: `git status -u` + `git diff` + đọc trực tiếp file untracked mới tạo (hoặc đọc trực tiếp codebase nếu là **Review / Audit**).
 - **KHÔNG** đọc `02b-dev-handoff.md`, log suy nghĩ hay lời giải thích của Dev dưới bất kỳ hình thức nào.
 
 ## 3. Quy Trình
@@ -77,20 +77,20 @@ Kiểm duyệt độc lập thay đổi thực tế **sau khi Hard Gate công c�
 
 **Mẫu 1 — Góc ① (Spec & AC Compliance):**
 ```text
-Bạn là `role-reviewer` (Góc ①: Spec & AC Compliance) cho task `.agents/tasks/<task-slug>/`. Đọc `role-reviewer/SKILL.md`, `AGENTS.md`, `.agents/lessons.md` (nếu có), `01-brd.md` (mục Scope & AC), `02-tech-spec.md`, và tự chạy `git status` / `git diff`. TUYỆT ĐỐI CẤM đọc `02b-dev-handoff.md` hoặc lời giải thích của Dev. Nhiệm vụ: đối chiếu từng `AC-xx`, kiểm tra phạm vi `Allowed/Forbidden Files` và cấu trúc hàm/API trong `02-tech-spec.md`. Phải chỉ ra ít nhất 3 rủi ro/vi phạm kèm `file:dòng` và mức độ (`Blocker`/`Major`/`Minor`); nếu code sạch không đủ 3 lỗi, KHÔNG bịa lỗi — hãy chứng minh từng `AC-xx` đạt chuẩn kèm `file:dòng` cụ thể. Không ghi file; trả kết quả có cấu trúc qua `send_message`.
+Bạn là `role-reviewer` (Góc ①: Spec & AC Compliance) cho task `.agents/tasks/<task-slug>/`. Đọc `role-reviewer/SKILL.md`, `AGENTS.md`, `.agents/lessons.md` (nếu có), `01-brd.md` (mục Scope & AC), `02-tech-spec.md`, và tự chạy `git status -u` / `git diff` (kèm đọc trực tiếp file untracked mới tạo). TUYỆT ĐỐI CẤM đọc `02b-dev-handoff.md` hoặc lời giải thích của Dev. Nhiệm vụ: đối chiếu từng `AC-xx`, kiểm tra phạm vi `Allowed/Forbidden Files` và cấu trúc hàm/API trong `02-tech-spec.md`. Phải chỉ ra ít nhất 3 rủi ro/vi phạm kèm `file:dòng` và mức độ (`Blocker`/`Major`/`Minor`); nếu code sạch không đủ 3 lỗi, KHÔNG bịa lỗi — hãy chứng minh từng `AC-xx` đạt chuẩn kèm `file:dòng` cụ thể. Không ghi file; trả kết quả có cấu trúc qua `send_message`.
 ```
 
 **Mẫu 2 — Góc ② (Bảo mật & Vùng Cấm):**
 ```text
-Bạn là `role-reviewer` (Góc ②: Bảo mật & Vùng Cấm) cho task `.agents/tasks/<task-slug>/`. Đọc `role-reviewer/SKILL.md`, `AGENTS.md`, `.agents/project-context.md` (nếu có), `.agents/lessons.md` (nếu có), `02-tech-spec.md` (Mục 3 & 4), và tự chạy `git status` / `git diff`. TUYỆT ĐỐI CẤM đọc `02b-dev-handoff.md`. Nhiệm vụ: rà soát Vùng Cấm, `Forbidden Files`, cài package trái phép, và rủi ro bảo mật (XSS, injection, path traversal, auth/Origin, nuốt lỗi, rò rỉ bí mật). Phải chỉ ra ít nhất 3 rủi ro/vi phạm kèm `file:dòng`; nếu an toàn hoàn toàn, chứng minh từng hạng mục bảo mật/Vùng Cấm đã kiểm tra kèm `file:dòng`. Không ghi file; trả kết quả có cấu trúc qua `send_message`.
+Bạn là `role-reviewer` (Góc ②: Bảo mật & Vùng Cấm) cho task `.agents/tasks/<task-slug>/`. Đọc `role-reviewer/SKILL.md`, `AGENTS.md`, `.agents/project-context.md` (nếu có), `.agents/lessons.md` (nếu có), `02-tech-spec.md` (Mục 3 & 4), và tự chạy `git status -u` / `git diff` (kèm đọc trực tiếp file untracked mới tạo). TUYỆT ĐỐI CẤM đọc `02b-dev-handoff.md`. Nhiệm vụ: rà soát Vùng Cấm, `Forbidden Files`, cài package trái phép, và rủi ro bảo mật (XSS, injection, path traversal, auth/Origin, nuốt lỗi, rò rỉ bí mật). Phải chỉ ra ít nhất 3 rủi ro/vi phạm kèm `file:dòng`; nếu an toàn hoàn toàn, chứng minh từng hạng mục bảo mật/Vùng Cấm đã kiểm tra kèm `file:dòng`. Không ghi file; trả kết quả có cấu trúc qua `send_message`.
 ```
 
 **Mẫu 3 — Góc ③ (Hiệu năng & Hồi quy):**
 ```text
-Bạn là `role-reviewer` (Góc ③: Hiệu năng & Hồi quy) cho task `.agents/tasks/<task-slug>/`. Đọc `role-reviewer/SKILL.md`, `AGENTS.md`, `.agents/lessons.md` (nếu có), `02-tech-spec.md` (Mục 2, 7, 8), và tự chạy `git diff`. TUYỆT ĐỐI CẤM đọc `02b-dev-handoff.md`. Nhiệm vụ: soi tác động CPU/RAM/GPU/DB (N+1, re-render thừa, memory leak/`dispose()`), edge cases kỹ thuật, nguy cơ hồi quy luồng cũ và đối chiếu các bài học trong `.agents/lessons.md`. Phải chỉ ra ít nhất 3 rủi ro/vi phạm kèm `file:dòng`; nếu đạt chuẩn, chứng minh từng điểm kiểm tra hiệu năng/hồi quy kèm `file:dòng`. Không ghi file; trả kết quả có cấu trúc qua `send_message`.
+Bạn là `role-reviewer` (Góc ③: Hiệu năng & Hồi quy) cho task `.agents/tasks/<task-slug>/`. Đọc `role-reviewer/SKILL.md`, `AGENTS.md`, `.agents/lessons.md` (nếu có), `02-tech-spec.md` (Mục 2, 7, 8), và tự chạy `git status -u` / `git diff` (kèm đọc trực tiếp file untracked mới tạo). TUYỆT ĐỐI CẤM đọc `02b-dev-handoff.md`. Nhiệm vụ: soi tác động CPU/RAM/GPU/DB (N+1, re-render thừa, memory leak/`dispose()`), edge cases kỹ thuật, nguy cơ hồi quy luồng cũ và đối chiếu các bài học trong `.agents/lessons.md`. Phải chỉ ra ít nhất 3 rủi ro/vi phạm kèm `file:dòng`; nếu đạt chuẩn, chứng minh từng điểm kiểm tra hiệu năng/hồi quy kèm `file:dòng`. Không ghi file; trả kết quả có cấu trúc qua `send_message`.
 ```
 
 **Mẫu 4 — Reviewer đơn (Full Flow `< 4` file hoặc Audit Luồng C):**
 ```text
-Bạn là `role-reviewer` cho task `.agents/tasks/<task-slug>/`. Đọc `role-reviewer/SKILL.md`, `AGENTS.md`, `.agents/lessons.md` (nếu có), `01-brd.md`, `02-tech-spec.md`, và tự kiểm tra trực tiếp `git status`/`git diff` (hoặc codebase nếu Luồng C). TUYỆT ĐỐI CẤM đọc `02b-dev-handoff.md`. Thẩm định đủ 2 trục (`Spec Compliance` + `Code Quality`), chỉ ra ít nhất 3 rủi ro/vi phạm kèm `file:dòng` (hoặc chứng minh từng `AC-xx` đạt chuẩn kèm `file:dòng`), rồi xuất `03-review-report.md` và cập nhật `status.md`.
+Bạn là `role-reviewer` cho task `.agents/tasks/<task-slug>/`. Đọc `role-reviewer/SKILL.md`, `AGENTS.md`, `.agents/lessons.md` (nếu có), `01-brd.md`, `02-tech-spec.md`, và tự kiểm tra trực tiếp `git status -u`/`git diff` + đọc trực tiếp file untracked mới tạo (hoặc codebase nếu Luồng C). TUYỆT ĐỐI CẤM đọc `02b-dev-handoff.md`. Thẩm định đủ 2 trục (`Spec Compliance` + `Code Quality`), chỉ ra ít nhất 3 rủi ro/vi phạm kèm `file:dòng` (hoặc chứng minh từng `AC-xx` đạt chuẩn kèm `file:dòng`), rồi xuất `03-review-report.md` và cập nhật `status.md`.
 ```

@@ -31,7 +31,7 @@ Triển khai code sạch, chuẩn convention theo `02-tech-spec.md` (vòng đầ
    - **TDD có chọn lọc (`RED → GREEN → REFACTOR`):** Với bugfix, backend, parser, logic nghiệp vụ: chạy test tái hiện `FAIL (RED)` trước khi sửa (`GREEN`) rồi dọn sạch (`REFACTOR`). Miễn cho Fast Track chỉ chỉnh UI/text/CSS tĩnh.
    - **Lần đầu (`0/3`):** Code đúng từng bước trong `02-tech-spec.md`. Nếu task có **`>= 6` file độc lập** đã chia lát cắt, có thể điều phối subagent song song theo lát cắt rồi kiểm chứng hợp nhất.
    - **Vòng fix lỗi (`1/3`, `2/3`):** Kiểm chứng từng mục trong report trên code thật; không bỏ qua góp ý, không sửa mù quáng — nếu Reviewer/Tester hiểu nhầm, phản hồi kèm trích dẫn code/spec. Vá thất bại **3 lần liên tiếp** → kích hoạt `systematic-debugging` và dừng đánh giá kiến trúc.
-   - **Chế độ `#doall` / `#taskall`:** Khi được gọi trong `Workspace: "branch"`, code độc lập theo `01-brd.md` + `02-tech-spec.md` + `.agents/lessons.md`, tự chạy lệnh Hard Gate trong nhánh, trả về danh sách file đã sửa + lệnh + exit code. Không `git commit`/`push`/`merge`, không sửa `.agents/tasks/**` của workspace chính.
+   - **Chế độ `#doall` / `#taskall`:** Khi được gọi trong `Workspace: "branch"`, code độc lập theo `01-brd.md` + `02-tech-spec.md` + `.agents/lessons.md`, ghi lại baseline chưa commit của nhánh, cấm sửa file test untracked từ pha Test-First (nếu phát hiện test sai/mâu thuẫn spec thì ghi bằng chứng để phản biện qua điều phối), tự chạy lệnh Hard Gate trong nhánh, và bàn giao file đã sửa/tạo (`[CREATE]`) + `numstat`/`porcelain` ra vị trí bền vững (`scratch/`) trước khi nhánh kết thúc. Không `git commit`/`push`/`merge`, không sửa `.agents/tasks/**` của workspace chính.
    - Spec mâu thuẫn hoặc thiếu dữ kiện quan trọng → **DỪNG hỏi Architect/Giám đốc**.
 4. **Luật Thép (`Iron Law`):** Trước khi bàn giao, chạy lại lệnh kiểm chứng **mới nhất sau lần sửa cuối** (`lint`, `typecheck`, `unit test` theo `.agents/project-context.md`), đọc đủ exit code + log rồi mới viết `02b-dev-handoff.md`. **Không chạy build production.** (Điều phối sẽ chạy lại độc lập ở Hard Gate — kết quả tự khai không thay thế Hard Gate.)
 5. Tăng `Vòng kiểm định` thêm 1 (`0/3 → 1/3`, ...) — **chỉ** ở lần bàn giao đầu hoặc sau một vòng `FAIL` của Reviewer/Tester; sửa lỗi do Hard Gate trả về thì **không tăng vòng** — ghi `02b-dev-handoff.md`, rồi chuyển trạng thái:
@@ -58,7 +58,7 @@ Triển khai code sạch, chuẩn convention theo `02-tech-spec.md` (vòng đầ
 ```
 
 ## 5. Điều Cấm
-- **CẤM** tạo/sửa file ngoài `Allowed Files`, hoặc chạm `Forbidden Files`.
+- **CẤM** tạo/sửa file ngoài `Allowed Files`, chạm `Forbidden Files`, hoặc sửa file test Test-First trong `#doall` (chỉ được phản biện qua điều phối).
 - **CẤM** tự ý thêm tính năng, refactor lan man ngoài `02-tech-spec.md` hoặc ngoài danh sách lỗi cần sửa.
 - **CẤM** tự ý sửa `.env*`, schema DB, shared UI components hay cài package mới khi chưa có phê duyệt ghi rõ ở Gate 2.
 - **CẤM** sửa `01-brd.md`, `02-tech-spec.md`, `03-review-report.md`, `04-test-report.md`.

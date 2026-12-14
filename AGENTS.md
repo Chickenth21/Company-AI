@@ -79,21 +79,21 @@ BA & Architect độc lập (chốt phạm vi, nhóm module, tiêu chí → 01-b
 - **Dev** chỉ nhận `01-brd.md` + `02-tech-spec.md` + `.agents/lessons.md` (+ report lỗi/ log Hard Gate ở vòng sửa).
 - **Reviewer** chỉ nhận AC (`01-brd.md`), `02-tech-spec.md`, `git diff`. **CẤM** đọc `02b-dev-handoff.md` / suy luận Dev.
 - **Tester** chỉ nhận `01-brd.md`, `02-tech-spec.md`, `git diff`. **CẤM** đọc `02b-dev-handoff.md` và `03-review-report.md`.
-- Điều phối **bắt buộc dùng nguyên văn `Mẫu Prompt Điều Phối Cố Định`** trong `role-reviewer/SKILL.md` và `role-tester/SKILL.md`; **CẤM** chèn tóm tắt/giải thích của Dev.
+- Điều phối **bắt buộc dùng nguyên văn `Mẫu Prompt Điều Phối Cố Định`** trong `role-reviewer/SKILL.md` và `role-tester/SKILL.md` (dùng `git status -u`, `git diff` và đọc trực tiếp file untracked mới tạo); **CẤM** chèn tóm tắt/giải thích của Dev.
 
 ### F. Hard Gate, Review Đối Kháng & Bộ Nhớ Lỗi
 1. **Hard Gate trước Reviewer:** Sau khi Dev bàn giao, điều phối **tự chạy** lệnh lint / typecheck / test trong `.agents/project-context.md`, đọc exit code. Fail → trả thẳng `DEV` kèm log (không tốn lượt Reviewer). Reviewer chỉ soi nghiệp vụ, kiến trúc, bảo mật, hiệu năng.
 2. **Review 3 góc song song (Full Flow ≥ 4 file):** 3 `role-reviewer` độc lập: ① Spec & AC, ② Bảo mật & Vùng Cấm, ③ Hiệu năng & Hồi quy → tổng hợp **1 file** `03-review-report.md`; PASS khi cả 3 góc 0 Blocker / 0 Major.
 3. **Đối kháng:** Mỗi Reviewer tìm **≥ 3 rủi ro/vi phạm** kèm `file:dòng`; không đủ thì chứng minh từng `AC-xx` đạt kèm `file:dòng` — **không bịa lỗi**.
-4. **Test-First:** Tester viết test từ AC **trước khi Dev code**; nghiệm thu bắt buộc dán lệnh + log terminal + exit code.
+4. **Test-First:** Tester viết test từ AC **trước khi Dev code**, chạy `typecheck`/`lint` để bảo đảm chỉ RED ở runtime (test raycast 3D khẳng định trực tiếp trên `clickableMeshes` và điểm chiếu không bị che); nghiệm thu bắt buộc dán lệnh + log terminal + exit code.
 5. **Bộ nhớ lỗi (`.agents/lessons.md`):** Mọi role đọc trước khi làm (dự án mới chưa có → bỏ qua). Khi lỗi lọt: xác định khâu để lọt, thêm **đúng 1 dòng** `Lỗi | Lọt ở khâu | Luật thêm vào role nào` và cập nhật luật vào skill tương ứng.
 
 ### G. Chế Độ Đa Phương Án (`#doall` / `#taskall`)
-1. **Kiến trúc:** 2 `role-architect` độc lập đề xuất phương án A/B vào `01b-debate-log.md`; chọn 1 `02-tech-spec.md` theo bảng 4 tiêu chí cố định trong `role-architect/SKILL.md` (Vùng Cấm/package → số file → rủi ro hiệu năng → độ phức tạp).
-2. **Thực thi:** Tester Test-First, rồi **2–3 `role-dev` độc lập song song**, mỗi Dev ở `Workspace: "branch"`, cùng `01-brd.md` + `02-tech-spec.md`.
-3. **Trọng tài là công cụ, không phải LLM:** Loại nhánh sửa ngoài `Allowed Files` (`git status --porcelain`); giữ nhánh **PASS Hard Gate + bộ test của Tester**; nhiều nhánh PASS → chọn tổng dòng `git diff --numstat` nhỏ nhất (ngoài `.agents/tasks/**`; hòa → ít file hơn → nhánh số nhỏ hơn).
+1. **Kiến trúc:** 2 `role-architect` độc lập viết phương án A/B ra file nháp riêng hoặc `send_message`, điều phối ghi tuần tự vào `01b-debate-log.md`; chọn 1 `02-tech-spec.md` theo bảng 4 tiêu chí cố định trong `role-architect/SKILL.md` (Vùng Cấm/package → số file → rủi ro hiệu năng → độ phức tạp).
+2. **Thực thi:** Tester Test-First (điều phối copy file test untracked vào từng nhánh Dev; Dev cấm sửa file test nhưng được phản biện nếu test sai qua điều phối), rồi **2–3 `role-dev` độc lập song song**, mỗi Dev ở `Workspace: "branch"`, cùng `01-brd.md` + `02-tech-spec.md`, bàn giao file/patch + `[CREATE]` ra vị trí bền vững (`scratch/`) trước khi nhánh kết thúc.
+3. **Trọng tài là công cụ, không phải LLM:** Loại nhánh sửa ngoài `Allowed Files` (`git status --porcelain`, loại trừ baseline chưa commit sẵn có của workspace chính); giữ nhánh **PASS Hard Gate + bộ test của Tester**; nhiều nhánh PASS → chọn tổng dòng `git diff --numstat` nhỏ nhất (chỉ tính phần của Dev, trừ baseline và `.agents/tasks/**`; hòa → ít file hơn → nhánh số nhỏ hơn).
 4. **Tất cả nhánh FAIL:** tính 1 vòng `FAIL` (tăng `Vòng kiểm định`), chọn nhánh ít lỗi nhất (không phạm Vùng Cấm → ít lệnh/test fail → diff nhỏ) để sửa tiếp; đã `3/3` → `ESCALATED`.
-5. **Đưa code thắng về workspace chính:** `git diff --output=<file.patch> -- <Allowed Files>` (UTF-8, tránh `>` của PowerShell) + copy file `[CREATE]` → `git apply --check` rồi `git apply` (loại trừ `.agents/tasks/**`, **KHÔNG** commit/merge/push) → chạy lại Hard Gate → Review 3 góc → Tester.
+5. **Đưa code thắng về workspace chính:** trích patch phần của Dev (trừ baseline, UTF-8) + copy file `[CREATE]` từ `scratch/` → `git apply --check` rồi `git apply` (loại trừ `.agents/tasks/**`, **KHÔNG** commit/merge/push) → chạy lại Hard Gate → Review 3 góc → Tester (đồng bộ bản global plugin nếu có sửa rules/skills/hooks).
 
 ### H. Kỷ Luật Thực Thi (`Iron Law`, TDD Chọn Lọc & Song Song `>= 6` File)
 1. **Iron Law:** CẤM tuyên bố `DONE` / `PASS` / *"đã sửa xong"* khi chưa chạy lệnh kiểm chứng **mới nhất sau lần sửa cuối**, đọc đủ output + exit code và đối chiếu từng `AC-xx`.

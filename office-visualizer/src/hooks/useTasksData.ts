@@ -694,23 +694,26 @@ export function useTasksData(initialMode: DataMode = 'live'): UseTasksDataResult
       const stageLabel = STAGE_LABELS[activeTask.stage] ?? activeTask.stage;
       const roleLabel =
         ROLE_BY_ID[activeTask.activeRole]?.shortLabel ?? activeTask.activeRole;
-      const roster = deriveExtendedStaff(activeTask);
 
       if (prev.stage !== activeTask.stage) {
         let message = `${roleLabel} → Chuyển sang pha ${stageLabel}`;
         let level: LiveToastEvent['level'] = 'info';
 
         if (activeTask.stage === 'DEBATE') {
+          const roster = deriveExtendedStaff(activeTask);
           message = roster.isDoAll
             ? 'BA, Architect A & Architect B vào Phòng Họp phản biện'
             : 'BA & Architect vào Phòng Họp phản biện';
         } else if (activeTask.stage === 'DONE') {
           if (activeTask.flow === 'Fast Track') {
             message = 'Hoàn tất Fast Track — Tester đã kiểm thử nghiệm thu';
-          } else if (roster.isAudit) {
-            message = 'Hoàn tất Review / Audit tổng hợp';
           } else {
-            message = `Hoàn tất tác vụ — PASS vòng ${activeTask.loopCount}/${activeTask.maxLoops}`;
+            const roster = deriveExtendedStaff(activeTask);
+            if (roster.isAudit) {
+              message = 'Hoàn tất Review / Audit tổng hợp';
+            } else {
+              message = `Hoàn tất tác vụ — PASS vòng ${activeTask.loopCount}/${activeTask.maxLoops}`;
+            }
           }
           level = 'success';
         } else if (activeTask.stage === 'ESCALATED') {

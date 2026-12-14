@@ -17,15 +17,15 @@ description: >-
 - `AGENTS.md` và `.agents/project-context.md`.
 - `.agents/lessons.md` (bộ nhớ lỗi — nếu chưa có thì bỏ qua).
 - `.agents/tasks/<task-slug>/status.md`, `01-brd.md`, `02-tech-spec.md`.
-- Pha thực thi: thay đổi thực tế qua `git status` / `git diff` và phần `## 0. Test Plan` đã viết trong `04-test-report.md`.
+- Pha thực thi: thay đổi thực tế qua `git status -u` / `git diff` + đọc trực tiếp file untracked mới tạo và phần `## 0. Test Plan` đã viết trong `04-test-report.md`.
 - **KHÔNG** đọc `02b-dev-handoff.md` và `03-review-report.md`.
 
 ## 3. Quy Trình
 1. **Pha Test-First (trước khi Dev code, `status.md` đang `ARCHITECT`):**
    - Đọc `01-brd.md` + `02-tech-spec.md` + `.agents/lessons.md`; thiết kế test cases bao phủ 100% `AC-xx` theo 4 nhóm: **Happy Path**, **Negative**, **Boundary / Edge**, **Regression**.
    - Mỗi test case phải có **lệnh/cách kiểm chứng cụ thể** và **kết quả mong đợi** (kiểm chứng được đúng/sai).
-   - Ghi vào `04-test-report.md` dưới mục **`## 0. Test Plan (Viết trước khi Dev code)`**. Không chuyển `status.md` sang `TEST`. Nếu dự án có test framework và spec cho phép, viết thêm file test trong thư mục test (sẽ `FAIL` trước khi Dev code là đúng).
-   - Với parser/regex/logic biên: bắt buộc có test biên (theo bài học trong `.agents/lessons.md`).
+   - Ghi vào `04-test-report.md` dưới mục **`## 0. Test Plan (Viết trước khi Dev code)`**. Không chuyển `status.md` sang `TEST`. Nếu dự án có test framework và spec cho phép, viết thêm file test trong thư mục test và chạy `typecheck` + `lint` để bảo đảm 0 lỗi kiểu/lint (chỉ `FAIL`/RED ở runtime trước khi Dev code). Nếu Dev phản biện test sai/mâu thuẫn spec qua điều phối, kiểm chứng độc lập trên spec và sửa test nếu xác thực.
+   - Với parser/regex/logic biên: bắt buộc có test biên (theo bài học trong `.agents/lessons.md`). Với test raycast/hit-test 3D: khẳng định trực tiếp trên tập object (`clickableMeshes.every(...)`) và chọn điểm chiếu không bị vật thể hiển thị khác che.
 2. **Pha Test Thực Thi Full Flow (`status.md` sang `TEST` sau khi Reviewer `PASS`):**
    - Cập nhật **ngay** `status.md` sang `TEST`.
    - **Giữ nguyên** mục `## 0. Test Plan`; điền kết quả `# Test Report — Vòng <X>/3` bên dưới.
@@ -85,10 +85,10 @@ Bạn là `role-tester` (Pha Test-First) cho task `.agents/tasks/<task-slug>/`. 
 
 **Mẫu 2 — Kiểm Thử Nghiệm Thu Full Flow (sau Reviewer PASS):**
 ```text
-Bạn là `role-tester` cho task `.agents/tasks/<task-slug>/`. Đọc `role-tester/SKILL.md`, `AGENTS.md`, `.agents/lessons.md` (nếu có), `status.md`, `01-brd.md`, `02-tech-spec.md`, phần `## 0. Test Plan` trong `04-test-report.md`, và tự kiểm tra thay đổi thực tế qua `git status`/`git diff`. TUYỆT ĐỐI CẤM đọc `02b-dev-handoff.md` và `03-review-report.md`. Cập nhật ngay `status.md` sang `TEST`, chạy lại toàn bộ lệnh kiểm chứng được phép và các lệnh trong Test Plan sau lần sửa cuối, giữ nguyên mục `## 0. Test Plan` và điền `04-test-report.md` kèm nguyên văn lệnh + log terminal + exit code và bảng truy vết 100% `AC-xx`. Cập nhật `status.md` (`DONE` / `DEV` / `ESCALATED`) và báo kết quả qua `send_message`.
+Bạn là `role-tester` cho task `.agents/tasks/<task-slug>/`. Đọc `role-tester/SKILL.md`, `AGENTS.md`, `.agents/lessons.md` (nếu có), `status.md`, `01-brd.md`, `02-tech-spec.md`, phần `## 0. Test Plan` trong `04-test-report.md`, và tự kiểm tra thay đổi thực tế qua `git status -u`/`git diff` + đọc trực tiếp file untracked mới tạo. TUYỆT ĐỐI CẤM đọc `02b-dev-handoff.md` và `03-review-report.md`. Cập nhật ngay `status.md` sang `TEST`, chạy lại toàn bộ lệnh kiểm chứng được phép và các lệnh trong Test Plan sau lần sửa cuối, giữ nguyên mục `## 0. Test Plan` và điền `04-test-report.md` kèm nguyên văn lệnh + log terminal + exit code và bảng truy vết 100% `AC-xx`. Cập nhật `status.md` (`DONE` / `DEV` / `ESCALATED`) và báo kết quả qua `send_message`.
 ```
 
 **Mẫu 3 — Kiểm Thử Nhẹ Fast Track (`DEV → TEST → DONE`):**
 ```text
-Bạn là `role-tester` (Fast Track) cho task `.agents/tasks/<task-slug>/`. Yêu cầu gốc của Giám đốc: "<yêu cầu gốc>". Đọc `role-tester/SKILL.md`, `AGENTS.md`, `.agents/lessons.md` (nếu có), `status.md` và tự kiểm tra `git status`/`git diff`. TUYỆT ĐỐI CẤM đọc `02b-dev-handoff.md`. Cập nhật `status.md` sang `TEST`, chạy lại lệnh kiểm chứng của dự án (hoặc lint/smoke/kiểm tra nội dung file nếu không có test framework), kiểm 1–3 tiêu chí của yêu cầu và xuất `04-test-report.md` ngắn gọn kèm lệnh + log terminal + exit code. Chốt `status.md` sang `DONE` nếu PASS (hoặc `DEV`/`ESCALATED` nếu FAIL).
+Bạn là `role-tester` (Fast Track) cho task `.agents/tasks/<task-slug>/`. Yêu cầu gốc của Giám đốc: "<yêu cầu gốc>". Đọc `role-tester/SKILL.md`, `AGENTS.md`, `.agents/lessons.md` (nếu có), `status.md` và tự kiểm tra `git status -u`/`git diff` + đọc trực tiếp file untracked mới tạo. TUYỆT ĐỐI CẤM đọc `02b-dev-handoff.md`. Cập nhật `status.md` sang `TEST`, chạy lại lệnh kiểm chứng của dự án (hoặc lint/smoke/kiểm tra nội dung file nếu không có test framework), kiểm 1–3 tiêu chí của yêu cầu và xuất `04-test-report.md` ngắn gọn kèm lệnh + log terminal + exit code. Chốt `status.md` sang `DONE` nếu PASS (hoặc `DEV`/`ESCALATED` nếu FAIL).
 ```

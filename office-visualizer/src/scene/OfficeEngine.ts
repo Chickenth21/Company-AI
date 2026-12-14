@@ -92,7 +92,7 @@ const SUB_AVATAR_CONFIGS: ReadonlyArray<{
     label: 'Architect A',
     accentHex: '#7c3aed',
     homePos: [-8.35, 0.42, 4.75],
-    meetingPos: [8.95, 0.42, -5.85],
+    meetingPos: [8.75, 0.42, -6.75],
   },
   {
     id: 'architect-b',
@@ -100,7 +100,7 @@ const SUB_AVATAR_CONFIGS: ReadonlyArray<{
     label: 'Architect B',
     accentHex: '#6d28d9',
     homePos: [-5.85, 0.42, 4.75],
-    meetingPos: [9.25, 0.42, -4.45],
+    meetingPos: [9.9, 0.42, -4.9],
   },
   {
     id: 'dev-1',
@@ -280,6 +280,27 @@ export class OfficeEngine {
     color: '#334155',
     metalness: 0.5,
     roughness: 0.3,
+  });
+  private readonly sharedHeadphoneBandGeo = new THREE.TorusGeometry(
+    0.245,
+    0.022,
+    10,
+    24,
+    Math.PI
+  );
+  private readonly sharedHeadphoneBandMat = new THREE.MeshStandardMaterial({
+    color: '#0ea5e9',
+    roughness: 0.4,
+  });
+  private readonly sharedHeadphoneCupGeo = new THREE.CylinderGeometry(
+    0.07,
+    0.07,
+    0.05,
+    16
+  );
+  private readonly sharedHeadphoneCupMat = new THREE.MeshStandardMaterial({
+    color: '#1e293b',
+    roughness: 0.4,
   });
 
   private resizeObserver: ResizeObserver | null = null;
@@ -894,20 +915,16 @@ export class OfficeEngine {
 
     if (roleId === 'dev') {
       const band = new THREE.Mesh(
-        new THREE.TorusGeometry(0.245, 0.022, 10, 24, Math.PI),
-        new THREE.MeshStandardMaterial({ color: '#0ea5e9', roughness: 0.4 })
+        this.sharedHeadphoneBandGeo,
+        this.sharedHeadphoneBandMat
       );
       band.position.set(0, 0.03, 0);
       headGroup.add(band);
 
-      const earCupMat = new THREE.MeshStandardMaterial({
-        color: '#1e293b',
-        roughness: 0.4,
-      });
       for (const sx of [-0.245, 0.245]) {
         const cup = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.07, 0.07, 0.05, 16),
-          earCupMat
+          this.sharedHeadphoneCupGeo,
+          this.sharedHeadphoneCupMat
         );
         cup.rotation.z = Math.PI / 2;
         cup.position.set(sx, 0, 0);
@@ -1431,9 +1448,7 @@ export class OfficeEngine {
       const archInMeeting =
         sub.baseRole === 'architect' &&
         Boolean(sub.meetingPos) &&
-        (meetingSet.has('architect') ||
-          (!options.overrideMeetingRoles &&
-            snapshot?.stage === 'DEBATE'));
+        meetingSet.has('architect');
       sub.inMeeting = archInMeeting;
 
       if (archInMeeting && sub.meetingPos) {
@@ -1744,6 +1759,8 @@ export class OfficeEngine {
       this.sharedAvatarArmGeo,
       this.sharedAvatarLegGeo,
       this.sharedGlassLensGeo,
+      this.sharedHeadphoneBandGeo,
+      this.sharedHeadphoneCupGeo,
     ]);
     const materials = new Set<THREE.Material>([
       this.sharedGlassFrameMat,
@@ -1758,6 +1775,8 @@ export class OfficeEngine {
       this.sharedAvatarEyeMat,
       this.sharedAvatarBlushMat,
       this.sharedGlassFrameAvatarMat,
+      this.sharedHeadphoneBandMat,
+      this.sharedHeadphoneCupMat,
     ]);
 
     this.scene.traverse((obj) => {
