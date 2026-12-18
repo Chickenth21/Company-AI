@@ -35,9 +35,12 @@ export function ProjectModal({
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (copyTimerRef.current !== null) {
         clearTimeout(copyTimerRef.current);
         copyTimerRef.current = null;
@@ -108,6 +111,7 @@ export function ProjectModal({
         name: nameInput.trim() || undefined,
         path: trimmedPath,
       });
+      if (!mountedRef.current) return;
       if (!res.ok) {
         setErrorMsg(res.error ?? 'Không thể thêm dự án.');
         return;
@@ -116,7 +120,7 @@ export function ProjectModal({
       setPathInput('');
       onClose();
     } finally {
-      setBusyAction(null);
+      if (mountedRef.current) setBusyAction(null);
     }
   };
 
@@ -127,12 +131,12 @@ export function ProjectModal({
     try {
       const res = await onSelectProject(id);
       if (!res.ok) {
-        setErrorMsg(res.error ?? 'Không thể chuyển dự án.');
+        if (mountedRef.current) setErrorMsg(res.error ?? 'Không thể chuyển dự án.');
         return;
       }
       onClose();
     } finally {
-      setBusyAction(null);
+      if (mountedRef.current) setBusyAction(null);
     }
   };
 
@@ -142,11 +146,11 @@ export function ProjectModal({
     setBusyAction(`remove:${id}`);
     try {
       const res = await onRemoveProject(id);
-      if (!res.ok) {
+      if (!res.ok && mountedRef.current) {
         setErrorMsg(res.error ?? 'Không thể xóa dự án.');
       }
     } finally {
-      setBusyAction(null);
+      if (mountedRef.current) setBusyAction(null);
     }
   };
 
@@ -156,13 +160,16 @@ export function ProjectModal({
   ): Promise<void> => {
     try {
       await navigator.clipboard.writeText(cmd);
+      if (!mountedRef.current) return;
       if (copyTimerRef.current !== null) {
         clearTimeout(copyTimerRef.current);
       }
       setCopiedProjectId(projId);
       copyTimerRef.current = setTimeout(() => {
         copyTimerRef.current = null;
-        setCopiedProjectId((prev) => (prev === projId ? null : prev));
+        if (mountedRef.current) {
+          setCopiedProjectId((prev) => (prev === projId ? null : prev));
+        }
       }, 2000);
     } catch {
       // Bỏ qua nếu clipboard không khả dụng

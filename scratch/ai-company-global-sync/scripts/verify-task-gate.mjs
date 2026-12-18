@@ -75,9 +75,14 @@ function resolveTaskDir(cwd, taskArg) {
   return { taskDir: dirs[0]?.full ?? null, repoRoot: cwd };
 }
 
+function normalizePathKey(p) {
+  const resolved = path.resolve(p);
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
 function isProjectAgentsDir(dir) {
   const resolvedDir = path.resolve(dir);
-  if (resolvedDir === path.resolve(os.homedir())) {
+  if (normalizePathKey(resolvedDir) === normalizePathKey(os.homedir())) {
     return false;
   }
   const agentsDir = path.join(resolvedDir, '.agents');
@@ -94,8 +99,12 @@ function isProjectAgentsDir(dir) {
 
 function findRepoRoot(taskDir, fallbackCwd) {
   let cur = path.resolve(taskDir);
+  const homeKey = normalizePathKey(os.homedir());
   for (let i = 0; i < 6; i += 1) {
-    if (isProjectAgentsDir(cur) || fs.existsSync(path.join(cur, 'AGENTS.md'))) {
+    if (
+      normalizePathKey(cur) !== homeKey &&
+      (isProjectAgentsDir(cur) || fs.existsSync(path.join(cur, 'AGENTS.md')))
+    ) {
       return cur;
     }
     const parent = path.dirname(cur);

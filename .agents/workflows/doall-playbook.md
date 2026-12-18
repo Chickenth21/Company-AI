@@ -43,7 +43,8 @@ Tài liệu chi tiết quy trình `#doall` / `#taskall` (tách khỏi `AGENTS.md
 2. **Đưa code thắng về workspace chính:**
    - Trích patch UTF-8 phần của Dev (trừ baseline) + copy `[CREATE]` từ `scratch/` → chạy `git apply --check` rồi `git apply` (loại `.agents/tasks/**`, **không** `commit`/`merge`/`push`).
    - Chạy lại Hard Gate trên workspace chính → Review 3 góc song song (`role-reviewer`) → Tester nghiệm thu (`role-tester`) → chạy `node .agents/scripts/verify-task-gate.mjs`.
-3. **Dọn worktree sau khi áp code:**
+3. **Dọn worktree & `scratch/<nhánh>/` sau khi áp code:**
    - Kiểm tra `git worktree list`: nếu còn worktree/branch tạm (`workflow-self-*` hoặc `_wt-*`), gỡ mọi Junction còn sót bằng `cmd /c rmdir` trước, rồi chạy `git worktree remove --force` và `git branch -D`.
+   - **Dọn `scratch/<nhánh>/` sau `DONE`:** ngay sau khi task đạt `DONE`, bắt buộc xóa sạch mọi thư mục staging tạm của nhánh (`scratch/<nhánh>/`, `scratch/v2-baseline/`, v.v.) để tránh tích tụ rác dữ liệu; **TUYỆT ĐỐI giữ nguyên `scratch/ai-company-global-sync/`**.
    - Xác minh sạch sẽ bằng `node .agents/scripts/verify-task-gate.mjs --task <slug> --check-worktrees`.
    - *(Fallback Global Plugin: nếu repo hiện tại chưa có `.agents/scripts/verify-task-gate.mjs`, dùng `~/.gemini/config/plugins/ai-company/scripts/verify-task-gate.mjs` trên bash hoặc `"$env:USERPROFILE\.gemini\config\plugins\ai-company\scripts\verify-task-gate.mjs"` trên Windows PowerShell.)*

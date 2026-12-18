@@ -31,232 +31,154 @@ export interface BuiltStationDesk {
   ringMaterial: THREE.MeshBasicMaterial;
 }
 
+type CanvasPainter = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
+type Vec3 = [number, number, number];
+
+const MONITOR_PALETTES: ReadonlyArray<[string, string, string]> = [
+  ['#0f172a', '#14b8a6', '#f59e0b'], ['#0f172a', '#3b82f6', '#93c5fd'],
+  ['#1e1b4b', '#a855f7', '#38bdf8'], ['#0b1120', '#38bdf8', '#22c55e'],
+  ['#064e3b', '#34d399', '#fbbf24'], ['#2e1065', '#f472b6', '#a78bfa'],
+  ['#022c22', '#10b981', '#fde047'], ['#082f49', '#0ea5e9', '#f97316'],
+];
+const TERRAZZO_CHIPS = ['#c4b5fd', '#fbcfe8', '#a5f3fc', '#cbd5e1', '#ddd6fe'];
+const BOARD_SWATCHES = ['#7c3aed', '#ec4899', '#38bdf8', '#f59e0b'];
+
 function isHeadlessCanvas(): boolean {
-  if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) {
-    return true;
-  }
-  return typeof document === 'undefined';
+  return (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) || typeof document === 'undefined';
 }
 
-function hexToRgb(hex: string): [number, number, number] {
+function configureTex<T extends THREE.Texture>(tex: T, rx: number, ry: number): T {
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(rx, ry);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createFallbackDataTexture(hex: string, rx = 1, ry = 1): THREE.DataTexture {
   const clean = hex.replace('#', '');
   const num = Number.parseInt(clean.length === 3 ? clean.replace(/(.)/g, '$1$1') : clean, 16);
-  if (Number.isNaN(num)) return [200, 210, 224];
-  return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
-}
-
-function createFallbackDataTexture(
-  hex: string,
-  repeatX = 1,
-  repeatY = 1
-): THREE.DataTexture {
-  const [r, g, b] = hexToRgb(hex);
-  const data = new Uint8Array(4 * 4 * 4);
+  const [r, g, b] = Number.isNaN(num) ? [200, 210, 224] : [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+  const data = new Uint8Array(64);
   for (let i = 0; i < 16; i += 1) {
-    const offset = i * 4;
-    const delta = (i % 2 === 0 ? 6 : -6);
-    data[offset] = Math.max(0, Math.min(255, r + delta));
-    data[offset + 1] = Math.max(0, Math.min(255, g + delta));
-    data[offset + 2] = Math.max(0, Math.min(255, b + delta));
-    data[offset + 3] = 255;
+    const o = i * 4;
+    const d = i % 2 === 0 ? 6 : -6;
+    data[o] = Math.max(0, Math.min(255, r + d));
+    data[o + 1] = Math.max(0, Math.min(255, g + d));
+    data[o + 2] = Math.max(0, Math.min(255, b + d));
+    data[o + 3] = 255;
   }
-  const tex = new THREE.DataTexture(data, 4, 4, THREE.RGBAFormat);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
+  return configureTex(new THREE.DataTexture(data, 4, 4, THREE.RGBAFormat), rx, ry);
 }
 
-function makeProceduralCanvasTexture(
-  width: number,
-  height: number,
-  fallbackHex: string,
-  repeatX: number,
-  repeatY: number,
-  painter: (ctx: CanvasRenderingContext2D, w: number, h: number) => void
-): THREE.Texture {
-  if (isHeadlessCanvas()) {
-    return createFallbackDataTexture(fallbackHex, repeatX, repeatY);
-  }
+const fillRect = (ctx: CanvasRenderingContext2D, color: string, x: number, y: number, w: number, h: number): void => {
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, w, h);
+};
+
+function makeTex(w: number, h: number, hex: string, rx: number, ry: number, painter: CanvasPainter): THREE.Texture {
+  if (isHeadlessCanvas()) return createFallbackDataTexture(hex, rx, ry);
   const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
+  canvas.width = w;
+  canvas.height = h;
   const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    return createFallbackDataTexture(fallbackHex, repeatX, repeatY);
-  }
-  painter(ctx, width, height);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
+  if (!ctx) return createFallbackDataTexture(hex, rx, ry);
+  painter(ctx, w, h);
+  return configureTex(new THREE.CanvasTexture(canvas), rx, ry);
 }
 
-function drawWoodFloor(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  ctx.fillStyle = '#e5cfa8';
-  ctx.fillRect(0, 0, w, h);
-  const rows = 8;
-  const rowH = h / rows;
-  for (let r = 0; r < rows; r += 1) {
-    ctx.fillStyle = r % 2 === 0 ? '#dfc59a' : '#e8d4b2';
-    ctx.fillRect(0, r * rowH, w, rowH - 2);
-    ctx.fillStyle = '#c5a574';
-    ctx.fillRect(0, (r + 1) * rowH - 2, w, 2);
-    const offset = (r % 2) * (w / 4);
-    ctx.fillRect((w / 2 + offset) % w, r * rowH, 2, rowH);
-  }
-}
-
-function drawTerrazzoFloor(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  ctx.fillStyle = '#f3effa';
-  ctx.fillRect(0, 0, w, h);
-  const chips = ['#c4b5fd', '#fbcfe8', '#a5f3fc', '#cbd5e1', '#ddd6fe'];
-  for (let i = 0; i < 64; i += 1) {
-    ctx.fillStyle = chips[i % chips.length];
-    const cx = ((i * 37) % (w - 16)) + 8;
-    const cy = ((i * 53) % (h - 16)) + 8;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 2 + (i % 4), 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
-function drawCarpetGrid(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  ctx.fillStyle = '#e3f4ec';
-  ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = '#c6e5d6';
-  ctx.lineWidth = 2;
-  const step = w / 4;
-  for (let x = 0; x <= w; x += step) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, h);
-    ctx.stroke();
-  }
-  for (let y = 0; y <= h; y += step) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(w, y);
-    ctx.stroke();
-  }
-}
-
-function drawTechOpsFloor(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  ctx.fillStyle = '#dbeafe';
-  ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = '#93c5fd';
-  ctx.lineWidth = 2;
-  const step = w / 4;
-  for (let gx = 0; gx < 4; gx += 1) {
-    for (let gy = 0; gy < 4; gy += 1) {
-      ctx.strokeRect(gx * step + 1, gy * step + 1, step - 2, step - 2);
-      ctx.fillStyle = '#60a5fa';
-      ctx.fillRect(gx * step + 6, gy * step + 6, 3, 3);
+const PAINTERS: Record<string, CanvasPainter> = {
+  wood(ctx, w, h) {
+    fillRect(ctx, '#e5cfa8', 0, 0, w, h);
+    const rowH = h / 8;
+    for (let r = 0; r < 8; r += 1) {
+      fillRect(ctx, r % 2 === 0 ? '#dfc59a' : '#e8d4b2', 0, r * rowH, w, rowH - 2);
+      fillRect(ctx, '#c5a574', 0, (r + 1) * rowH - 2, w, 2);
+      ctx.fillRect((w / 2 + (r % 2) * (w / 4)) % w, r * rowH, 2, rowH);
     }
-  }
-}
-
-function drawMonitorAtlas(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  const cellW = w / 4;
-  const cellH = h / 2;
-  const palettes = [
-    ['#0f172a', '#14b8a6', '#f59e0b'], // 0: ceo
-    ['#0f172a', '#3b82f6', '#93c5fd'], // 1: ba/pm
-    ['#1e1b4b', '#a855f7', '#38bdf8'], // 2: architect
-    ['#0b1120', '#38bdf8', '#22c55e'], // 3: dev/code
-    ['#064e3b', '#34d399', '#fbbf24'], // 4: qa/critic
-    ['#2e1065', '#f472b6', '#a78bfa'], // 5: creative
-    ['#022c22', '#10b981', '#fde047'], // 6: business/kpi
-    ['#082f49', '#0ea5e9', '#f97316'], // 7: ops/debug
-  ];
-
-  for (let i = 0; i < 8; i += 1) {
-    const col = i % 4;
-    const row = Math.floor(i / 4);
-    const x0 = col * cellW;
-    const y0 = row * cellH;
-    const [bg, c1, c2] = palettes[i];
-
-    ctx.fillStyle = bg;
-    ctx.fillRect(x0, y0, cellW, cellH);
-
-    ctx.fillStyle = 'rgba(255,255,255,0.08)';
-    ctx.fillRect(x0 + 6, y0 + 6, cellW - 12, 12);
-
-    for (let k = 0; k < 5; k += 1) {
-      ctx.fillStyle = k % 2 === 0 ? c1 : c2;
-      const barW = 28 + ((i * 19 + k * 23) % (cellW - 50));
-      ctx.fillRect(x0 + 10, y0 + 26 + k * 17, barW, 8);
+  },
+  terrazzo(ctx, w, h) {
+    fillRect(ctx, '#f3effa', 0, 0, w, h);
+    for (let i = 0; i < 64; i += 1) {
+      ctx.fillStyle = TERRAZZO_CHIPS[i % TERRAZZO_CHIPS.length];
+      ctx.beginPath();
+      ctx.arc(((i * 37) % (w - 16)) + 8, ((i * 53) % (h - 16)) + 8, 2 + (i % 4), 0, Math.PI * 2);
+      ctx.fill();
     }
-  }
-}
+  },
+  carpet(ctx, w, h) {
+    fillRect(ctx, '#e3f4ec', 0, 0, w, h);
+    ctx.strokeStyle = '#c6e5d6';
+    ctx.lineWidth = 2;
+    for (let i = 0; i <= w; i += w / 4) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0); ctx.lineTo(i, h);
+      ctx.moveTo(0, i); ctx.lineTo(w, i);
+      ctx.stroke();
+    }
+  },
+  techOps(ctx, w, h) {
+    fillRect(ctx, '#dbeafe', 0, 0, w, h);
+    ctx.strokeStyle = '#93c5fd';
+    ctx.lineWidth = 2;
+    const step = w / 4;
+    for (let gx = 0; gx < 4; gx += 1) {
+      for (let gy = 0; gy < 4; gy += 1) {
+        ctx.strokeRect(gx * step + 1, gy * step + 1, step - 2, step - 2);
+        fillRect(ctx, '#60a5fa', gx * step + 6, gy * step + 6, 3, 3);
+      }
+    }
+  },
+  monitor(ctx, w, h) {
+    const cw = w / 4;
+    const ch = h / 2;
+    MONITOR_PALETTES.forEach(([bg, c1, c2], i) => {
+      const x0 = (i % 4) * cw;
+      const y0 = Math.floor(i / 4) * ch;
+      fillRect(ctx, bg, x0, y0, cw, ch);
+      fillRect(ctx, 'rgba(255,255,255,0.08)', x0 + 6, y0 + 6, cw - 12, 12);
+      for (let k = 0; k < 5; k += 1) fillRect(ctx, k % 2 === 0 ? c1 : c2, x0 + 10, y0 + 26 + k * 17, 28 + ((i * 19 + k * 23) % (cw - 50)), 8);
+    });
+  },
+  hq(ctx, w, h) {
+    fillRect(ctx, '#0f172a', 0, 0, w, h);
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(6, 6, w - 12, h - 12);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 26px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('CÔNG TY AI • ARCHITECTURAL HQ', w / 2, h / 2);
+  },
+  boards(ctx, w, h) {
+    const half = w / 2;
+    fillRect(ctx, '#faf5ff', 0, 0, half, h);
+    BOARD_SWATCHES.forEach((hex, idx) => fillRect(ctx, hex, 20 + idx * 54, 24, 42, 42));
+    fillRect(ctx, '#ddd6fe', 20, 86, half - 40, 130);
+    fillRect(ctx, '#ecfdf5', half, 0, half, h);
+    [110, 85, 62, 44].forEach((bw, idx) => fillRect(ctx, idx % 2 === 0 ? '#059669' : '#0284c7', half + (half - bw * 1.6) / 2, 26 + idx * 48, bw * 1.6, 30));
+  },
+};
 
-function drawHqSign(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, 0, w, h);
-  ctx.strokeStyle = '#38bdf8';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(6, 6, w - 12, h - 12);
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = 'bold 26px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('CÔNG TY AI • ARCHITECTURAL HQ', w / 2, h / 2);
-}
-
-function drawBoardsAtlas(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  const half = w / 2;
-  ctx.fillStyle = '#faf5ff';
-  ctx.fillRect(0, 0, half, h);
-  const swatches = ['#7c3aed', '#ec4899', '#38bdf8', '#f59e0b'];
-  swatches.forEach((hex, idx) => {
-    ctx.fillStyle = hex;
-    ctx.fillRect(20 + idx * 54, 24, 42, 42);
-  });
-  ctx.fillStyle = '#ddd6fe';
-  ctx.fillRect(20, 86, half - 40, 130);
-
-  ctx.fillStyle = '#ecfdf5';
-  ctx.fillRect(half, 0, half, h);
-  [110, 85, 62, 44].forEach((bw, idx) => {
-    ctx.fillStyle = idx % 2 === 0 ? '#059669' : '#0284c7';
-    ctx.fillRect(half + (half - bw * 1.6) / 2, 26 + idx * 48, bw * 1.6, 30);
-  });
-}
-
-function createUvPlaneGeo(
-  width: number,
-  height: number,
-  uMin: number,
-  vMin: number,
-  uMax: number,
-  vMax: number
-): THREE.PlaneGeometry {
-  const geo = new THREE.PlaneGeometry(width, height);
+function createUvPlaneGeo(w: number, h: number, u0: number, v0: number, u1: number, v1: number): THREE.PlaneGeometry {
+  const geo = new THREE.PlaneGeometry(w, h);
   const uv = geo.attributes.uv;
-  for (let i = 0; i < uv.count; i += 1) {
-    const u = uv.getX(i);
-    const v = uv.getY(i);
-    uv.setXY(i, uMin + u * (uMax - uMin), vMin + v * (vMax - vMin));
-  }
+  for (let i = 0; i < uv.count; i += 1) uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), v0 + uv.getY(i) * (v1 - v0));
   uv.needsUpdate = true;
   return geo;
 }
 
 export function createProceduralDioramaPool() {
   const textures = {
-    woodFloorTex: makeProceduralCanvasTexture(256, 256, '#e5cfa8', 3, 2, drawWoodFloor),
-    terrazzoFloorTex: makeProceduralCanvasTexture(256, 256, '#f3effa', 3, 3, drawTerrazzoFloor),
-    carpetGridTex: makeProceduralCanvasTexture(256, 256, '#e3f4ec', 3, 2, drawCarpetGrid),
-    techOpsFloorTex: makeProceduralCanvasTexture(256, 256, '#dbeafe', 3, 2, drawTechOpsFloor),
-    monitorAtlasTex: makeProceduralCanvasTexture(512, 256, '#0f172a', 1, 1, drawMonitorAtlas),
-    hqSignTex: makeProceduralCanvasTexture(512, 128, '#0f172a', 1, 1, drawHqSign),
-    boardsAtlasTex: makeProceduralCanvasTexture(512, 256, '#f8fafc', 1, 1, drawBoardsAtlas),
+    woodFloorTex: makeTex(256, 256, '#e5cfa8', 3, 2, PAINTERS.wood),
+    terrazzoFloorTex: makeTex(256, 256, '#f3effa', 3, 3, PAINTERS.terrazzo),
+    carpetGridTex: makeTex(256, 256, '#e3f4ec', 3, 2, PAINTERS.carpet),
+    techOpsFloorTex: makeTex(256, 256, '#dbeafe', 3, 2, PAINTERS.techOps),
+    monitorAtlasTex: makeTex(512, 256, '#0f172a', 1, 1, PAINTERS.monitor),
+    hqSignTex: makeTex(512, 128, '#0f172a', 1, 1, PAINTERS.hq),
+    boardsAtlasTex: makeTex(512, 256, '#f8fafc', 1, 1, PAINTERS.boards),
   };
 
   const hairGeos: THREE.BufferGeometry[] = [
@@ -317,89 +239,79 @@ export function createProceduralDioramaPool() {
     hairGeos,
   };
 
+  const stdMat = (color: string, roughness: number, extra?: THREE.MeshStandardMaterialParameters) =>
+    new THREE.MeshStandardMaterial({ color, roughness, ...extra });
+
   const mats = {
-    rugMat: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92 }),
-    deskLightMat: new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.55 }),
-    deskWoodMat: new THREE.MeshStandardMaterial({ color: '#c2834d', roughness: 0.58 }),
-    deskLegMat: new THREE.MeshStandardMaterial({ color: '#64748b', metalness: 0.35, roughness: 0.45 }),
-    bezelMat: new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.38 }),
-    chairMat: new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.65 }),
-    pantsMat: new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.72 }),
-    shoeMat: new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.5 }),
-    collarMat: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.55 }),
-    eyeMat: new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.2 }),
-    blushMat: new THREE.MeshStandardMaterial({ color: '#fb7185', roughness: 0.8 }),
-    glassFrameMat: new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.5, roughness: 0.3 }),
-    tieMat: new THREE.MeshStandardMaterial({ color: '#f59e0b', roughness: 0.45 }),
-    headphoneBandMat: new THREE.MeshStandardMaterial({ color: '#0ea5e9', roughness: 0.4 }),
-    headphoneCupMat: new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.4 }),
-    rackMat: new THREE.MeshStandardMaterial({ color: '#0f172a', metalness: 0.45, roughness: 0.4 }),
-    rackGlassMat: new THREE.MeshStandardMaterial({ color: '#38bdf8', transparent: true, opacity: 0.18, roughness: 0.15 }),
-    rackLedMat: new THREE.MeshStandardMaterial({ color: '#38bdf8', emissive: new THREE.Color('#22c55e'), emissiveIntensity: 0.9 }),
-    softboxMat: new THREE.MeshStandardMaterial({ color: '#f8fafc', emissive: new THREE.Color('#fef3c7'), emissiveIntensity: 0.7 }),
-    easelWoodMat: new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.72 }),
-    podiumMat: new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.52 }),
+    rugMat: stdMat('#ffffff', 0.92), deskLightMat: stdMat('#f8fafc', 0.55), deskWoodMat: stdMat('#c2834d', 0.58),
+    deskLegMat: stdMat('#64748b', 0.45, { metalness: 0.35 }), bezelMat: stdMat('#1e293b', 0.38),
+    chairMat: stdMat('#334155', 0.65), pantsMat: stdMat('#334155', 0.72), shoeMat: stdMat('#0f172a', 0.5),
+    collarMat: stdMat('#ffffff', 0.55), eyeMat: stdMat('#0f172a', 0.2), blushMat: stdMat('#fb7185', 0.8),
+    glassFrameMat: stdMat('#334155', 0.3, { metalness: 0.5 }), tieMat: stdMat('#f59e0b', 0.45),
+    headphoneBandMat: stdMat('#0ea5e9', 0.4), headphoneCupMat: stdMat('#1e293b', 0.4),
+    rackMat: stdMat('#0f172a', 0.4, { metalness: 0.45 }),
+    rackGlassMat: stdMat('#38bdf8', 0.15, { transparent: true, opacity: 0.18 }),
+    rackLedMat: stdMat('#38bdf8', 0.5, { emissive: new THREE.Color('#22c55e'), emissiveIntensity: 0.9 }),
+    softboxMat: stdMat('#f8fafc', 0.5, { emissive: new THREE.Color('#fef3c7'), emissiveIntensity: 0.7 }),
+    easelWoodMat: stdMat('#b45309', 0.72), podiumMat: stdMat('#334155', 0.52),
     boardTexMat: new THREE.MeshStandardMaterial({ map: textures.boardsAtlasTex, roughness: 0.4 }),
   };
 
   const screenGeoCache = new Map<number, THREE.PlaneGeometry>();
-  const skinMatCache = new Map<string, THREE.MeshStandardMaterial>();
-  const hairMatCache = new Map<string, THREE.MeshStandardMaterial>();
-  const extraGeometries = new Set<THREE.BufferGeometry>();
-  const extraMaterials = new Set<THREE.Material>();
-  const ownedTextures = new Set<THREE.Texture>(Object.values(textures));
-  const ownedGeometries = new Set<THREE.BufferGeometry>([
-    ...Object.values(geos).flatMap((g) => (Array.isArray(g) ? g : [g])),
-    ...hairGeos,
-  ]);
-  const ownedMaterials = new Set<THREE.Material>(Object.values(mats));
-
+  const colorMatCache = new Map<string, THREE.MeshStandardMaterial>();
+  const extraGeos = new Set<THREE.BufferGeometry>();
+  const extraMats = new Set<THREE.Material>();
+  const ownedTex = new Set<THREE.Texture>(Object.values(textures));
+  const ownedGeos = new Set<THREE.BufferGeometry>([...Object.values(geos).flatMap((g) => (Array.isArray(g) ? g : [g])), ...hairGeos]);
+  const ownedMats = new Set<THREE.Material>(Object.values(mats));
   let disposed = false;
+
+  const trackMat = <T extends THREE.Material>(m: T): T => (extraMats.add(m), m);
+  const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => (extraGeos.add(g), g);
+  const addMesh = (
+    parent: THREE.Object3D,
+    geo: THREE.BufferGeometry,
+    mat: THREE.Material,
+    pos: Vec3,
+    opts?: { rot?: Vec3; scale?: Vec3; cast?: boolean; receive?: boolean }
+  ): THREE.Mesh => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(...pos);
+    if (opts?.rot) mesh.rotation.set(...opts.rot);
+    if (opts?.scale) mesh.scale.set(...opts.scale);
+    if (opts?.cast) mesh.castShadow = true;
+    if (opts?.receive) mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
+  };
+
+  const getCachedColorMat = (prefix: 'skin' | 'hair', hex: string, roughness: number): THREE.MeshStandardMaterial => {
+    const key = `${prefix}:${hex.trim().toLowerCase()}`;
+    return colorMatCache.get(key) ?? (colorMatCache.set(key, trackMat(stdMat(hex, roughness))).get(key) as THREE.MeshStandardMaterial);
+  };
+
+  const makeScreenMat = (emissiveHex: string, emissiveIntensity: number, roughness: number): THREE.MeshStandardMaterial =>
+    trackMat(new THREE.MeshStandardMaterial({ map: textures.monitorAtlasTex, color: '#ffffff', emissive: new THREE.Color(emissiveHex), emissiveIntensity, roughness }));
 
   const getAtlasScreenGeo = (cellIndex: number): THREE.PlaneGeometry => {
     const idx = ((cellIndex % 8) + 8) % 8;
     const cached = screenGeoCache.get(idx);
     if (cached) return cached;
     const col = idx % 4;
-    const row = Math.floor(idx / 4);
-    const uMin = col * 0.25;
-    const uMax = (col + 1) * 0.25;
-    const vMax = 1 - row * 0.5;
-    const vMin = vMax - 0.5;
-    const geo = createUvPlaneGeo(0.62, 0.36, uMin, vMin, uMax, vMax);
+    const vMax = 1 - Math.floor(idx / 4) * 0.5;
+    const geo = createUvPlaneGeo(0.62, 0.36, col * 0.25, vMax - 0.5, (col + 1) * 0.25, vMax);
     screenGeoCache.set(idx, geo);
-    ownedGeometries.add(geo);
+    ownedGeos.add(geo);
     return geo;
   };
 
   const buildErgonomicChair = (): THREE.Group => {
     const chair = new THREE.Group();
-    const seat = new THREE.Mesh(geos.chairSeatGeo, mats.chairMat);
-    seat.position.set(0, 0.47, 0);
-    seat.castShadow = true;
-    chair.add(seat);
-
-    const back = new THREE.Mesh(geos.chairBackGeo, mats.chairMat);
-    back.position.set(0, 0.77, -0.25);
-    back.castShadow = true;
-    chair.add(back);
-
-    for (const ax of [-0.29, 0.29]) {
-      const arm = new THREE.Mesh(geos.chairArmGeo, mats.deskLegMat);
-      arm.position.set(ax, 0.62, 0.02);
-      chair.add(arm);
-    }
-
-    const stem = new THREE.Mesh(geos.chairStemGeo, mats.deskLegMat);
-    stem.position.set(0, 0.24, 0);
-    chair.add(stem);
-
-    for (const angle of [0, Math.PI / 2]) {
-      const bar = new THREE.Mesh(geos.chairBaseBarGeo, mats.deskLegMat);
-      bar.position.set(0, 0.04, 0);
-      bar.rotation.y = angle;
-      chair.add(bar);
-    }
+    addMesh(chair, geos.chairSeatGeo, mats.chairMat, [0, 0.47, 0], { cast: true });
+    addMesh(chair, geos.chairBackGeo, mats.chairMat, [0, 0.77, -0.25], { cast: true });
+    for (const ax of [-0.29, 0.29]) addMesh(chair, geos.chairArmGeo, mats.deskLegMat, [ax, 0.62, 0.02]);
+    addMesh(chair, geos.chairStemGeo, mats.deskLegMat, [0, 0.24, 0]);
+    for (const ry of [0, Math.PI / 2]) addMesh(chair, geos.chairBaseBarGeo, mats.deskLegMat, [0, 0.04, 0], { rot: [0, ry, 0] });
     return chair;
   };
 
@@ -411,338 +323,119 @@ export function createProceduralDioramaPool() {
   ): BuiltStationDesk => {
     const deskRoot = new THREE.Group();
     const screenMaterials: THREE.MeshStandardMaterial[] = [];
-
-    const rug = new THREE.Mesh(geos.rugGeo, mats.rugMat);
-    rug.position.set(0, 0.045, -0.05);
-    rug.receiveShadow = true;
-    deskRoot.add(rug);
-
-    const ringMaterial = new THREE.MeshBasicMaterial({
-      color: '#94a3b8',
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0.78,
-    });
-    extraMaterials.add(ringMaterial);
-    const ringMesh = new THREE.Mesh(geos.ringGeo, ringMaterial);
-    ringMesh.rotation.x = -Math.PI / 2;
-    ringMesh.position.set(0, 0.068, -0.05);
-    deskRoot.add(ringMesh);
-
-    const lampShadeMaterial = new THREE.MeshStandardMaterial({
-      color: '#f8fafc',
-      emissive: new THREE.Color('#94a3b8'),
-      emissiveIntensity: 0.35,
-      roughness: 0.35,
-    });
-    extraMaterials.add(lampShadeMaterial);
+    addMesh(deskRoot, geos.rugGeo, mats.rugMat, [0, 0.045, -0.05], { receive: true });
+    const ringMaterial = trackMat(new THREE.MeshBasicMaterial({ color: '#94a3b8', side: THREE.DoubleSide, transparent: true, opacity: 0.78 }));
+    const lampShadeMaterial = trackMat(stdMat('#f8fafc', 0.35, { emissive: new THREE.Color('#94a3b8'), emissiveIntensity: 0.35 }));
+    const ringMesh = addMesh(deskRoot, geos.ringGeo, ringMaterial, [0, 0.068, -0.05], { rot: [-Math.PI / 2, 0, 0] });
 
     if (propKind === 'podium') {
-      const podium = new THREE.Mesh(geos.podiumBodyGeo, mats.podiumMat);
-      podium.position.set(0, 0.53, 0.16);
-      podium.castShadow = true;
-      deskRoot.add(podium);
-
-      const mic = new THREE.Mesh(geos.podiumMicGeo, mats.bezelMat);
-      mic.position.set(0, 1.15, 0.12);
-      mic.rotation.x = 0.25;
-      deskRoot.add(mic);
-
-      const tabletMat = new THREE.MeshStandardMaterial({
-        map: textures.monitorAtlasTex,
-        color: '#ffffff',
-        emissive: new THREE.Color('#d97706'),
-        emissiveIntensity: 0.3,
-        roughness: 0.25,
-      });
-      extraMaterials.add(tabletMat);
+      addMesh(deskRoot, geos.podiumBodyGeo, mats.podiumMat, [0, 0.53, 0.16], { cast: true });
+      addMesh(deskRoot, geos.podiumMicGeo, mats.bezelMat, [0, 1.15, 0.12], { rot: [0.25, 0, 0] });
+      const tabletMat = makeScreenMat('#d97706', 0.3, 0.25);
       screenMaterials.push(tabletMat);
-
-      const tablet = new THREE.Mesh(getAtlasScreenGeo(cellIndex), tabletMat);
-      tablet.scale.set(0.7, 0.7, 1);
-      tablet.rotation.x = -Math.PI / 3;
-      tablet.position.set(0, 1.09, 0.2);
-      deskRoot.add(tablet);
-
+      addMesh(deskRoot, getAtlasScreenGeo(cellIndex), tabletMat, [0, 1.09, 0.2], { rot: [-Math.PI / 3, 0, 0], scale: [0.7, 0.7, 1] });
       return { deskRoot, screenMaterials, lampShadeMaterial, ringMesh, ringMaterial };
     }
 
     const isCore = propKind === 'core_ceo' || propKind === 'core_dev' || propKind === 'core_std';
-    const topGeo = isCore ? geos.deskTopGeo : geos.compactDeskTopGeo;
-    const deskTop = new THREE.Mesh(
-      topGeo,
-      propKind === 'core_ceo' ? mats.deskWoodMat : mats.deskLightMat
-    );
-    deskTop.position.set(0, 0.76, 0.26);
-    deskTop.castShadow = true;
-    deskTop.receiveShadow = true;
-    deskRoot.add(deskTop);
-
+    addMesh(deskRoot, isCore ? geos.deskTopGeo : geos.compactDeskTopGeo, propKind === 'core_ceo' ? mats.deskWoodMat : mats.deskLightMat, [0, 0.76, 0.26], { cast: true, receive: true });
     const legX = isCore ? 0.9 : 0.75;
     for (const lx of [-legX, legX]) {
-      for (const lz of [-0.1, 0.58]) {
-        const leg = new THREE.Mesh(geos.deskLegGeo, mats.deskLegMat);
-        leg.position.set(lx, 0.36, lz);
-        leg.castShadow = true;
-        deskRoot.add(leg);
-      }
+      for (const lz of [-0.1, 0.58]) addMesh(deskRoot, geos.deskLegGeo, mats.deskLegMat, [lx, 0.36, lz], { cast: true });
     }
-
-    const monitorConfigs = dualMonitor
-      ? [
-          { x: -0.54, z: 0.42, ry: -0.32 },
-          { x: 0.54, z: 0.42, ry: 0.32 },
-        ]
-      : [{ x: 0.42, z: 0.42, ry: 0.26 }];
 
     const screenGeo = getAtlasScreenGeo(cellIndex);
-    for (const cfg of monitorConfigs) {
-      const monitorGroup = new THREE.Group();
-      monitorGroup.position.set(cfg.x, 0.8, cfg.z);
-      monitorGroup.rotation.y = cfg.ry;
-
-      const stand = new THREE.Mesh(geos.monitorStandGeo, mats.deskLegMat);
-      stand.position.set(0, 0.1, 0);
-      monitorGroup.add(stand);
-
-      const bezel = new THREE.Mesh(geos.monitorBezelGeo, mats.bezelMat);
-      bezel.position.set(0, 0.34, 0);
-      bezel.castShadow = true;
-      monitorGroup.add(bezel);
-
-      const screenMat = new THREE.MeshStandardMaterial({
-        map: textures.monitorAtlasTex,
-        color: '#ffffff',
-        emissive: new THREE.Color('#94a3b8'),
-        emissiveIntensity: 0.28,
-        roughness: 0.22,
-      });
-      extraMaterials.add(screenMat);
+    for (const cfg of dualMonitor ? [{ x: -0.54, ry: -0.32 }, { x: 0.54, ry: 0.32 }] : [{ x: 0.42, ry: 0.26 }]) {
+      const mGrp = new THREE.Group();
+      mGrp.position.set(cfg.x, 0.8, 0.42);
+      mGrp.rotation.y = cfg.ry;
+      addMesh(mGrp, geos.monitorStandGeo, mats.deskLegMat, [0, 0.1, 0]);
+      addMesh(mGrp, geos.monitorBezelGeo, mats.bezelMat, [0, 0.34, 0], { cast: true });
+      const screenMat = makeScreenMat('#94a3b8', 0.28, 0.22);
       screenMaterials.push(screenMat);
-
-      const frontScreen = new THREE.Mesh(screenGeo, screenMat);
-      frontScreen.position.set(0, 0.34, 0.028);
-      monitorGroup.add(frontScreen);
-
-      const backLed = new THREE.Mesh(geos.monitorLedGeo, screenMat);
-      backLed.position.set(0, 0.34, -0.028);
-      monitorGroup.add(backLed);
-
-      deskRoot.add(monitorGroup);
+      addMesh(mGrp, screenGeo, screenMat, [0, 0.34, 0.028]);
+      addMesh(mGrp, geos.monitorLedGeo, screenMat, [0, 0.34, -0.028]);
+      deskRoot.add(mGrp);
     }
 
-    const keyboard = new THREE.Mesh(geos.keyboardGeo, mats.bezelMat);
-    keyboard.position.set(0, 0.815, 0.14);
-    deskRoot.add(keyboard);
+    addMesh(deskRoot, geos.keyboardGeo, mats.bezelMat, [0, 0.815, 0.14]);
+    addMesh(deskRoot, geos.lampBaseGeo, mats.deskLegMat, [-0.66, 0.82, 0.38]);
+    addMesh(deskRoot, geos.lampStemGeo, mats.deskLegMat, [-0.66, 0.95, 0.38]);
+    addMesh(deskRoot, geos.lampOrbGeo, lampShadeMaterial, [-0.66, 1.09, 0.38]);
+    const mugMat = trackMat(stdMat(accentHex, 0.4));
+    addMesh(deskRoot, geos.mugGeo, mugMat, [-0.34, 0.86, 0.16]);
 
-    const lampBase = new THREE.Mesh(geos.lampBaseGeo, mats.deskLegMat);
-    lampBase.position.set(-0.66, 0.82, 0.38);
-    deskRoot.add(lampBase);
-    const lampStem = new THREE.Mesh(geos.lampStemGeo, mats.deskLegMat);
-    lampStem.position.set(-0.66, 0.95, 0.38);
-    deskRoot.add(lampStem);
-    const lampOrb = new THREE.Mesh(geos.lampOrbGeo, lampShadeMaterial);
-    lampOrb.position.set(-0.66, 1.09, 0.38);
-    deskRoot.add(lampOrb);
-
-    const mugMat = new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.4 });
-    extraMaterials.add(mugMat);
-    const mug = new THREE.Mesh(geos.mugGeo, mugMat);
-    mug.position.set(-0.34, 0.86, 0.16);
-    deskRoot.add(mug);
-
-    if (propKind === 'design_desk' || propKind === 'director_desk') {
-      const tablet = new THREE.Mesh(geos.propTabletGeo, mats.bezelMat);
-      tablet.position.set(-0.1, 0.82, 0.32);
-      deskRoot.add(tablet);
-    } else if (propKind === 'docs_desk' || propKind === 'writer_desk' || propKind === 'research_desk') {
-      const book = new THREE.Mesh(geos.propBookGeo, mugMat);
-      book.position.set(-0.46, 0.84, 0.38);
-      deskRoot.add(book);
-    }
+    if (propKind === 'design_desk' || propKind === 'director_desk') addMesh(deskRoot, geos.propTabletGeo, mats.bezelMat, [-0.1, 0.82, 0.32]);
+    else if (propKind === 'docs_desk' || propKind === 'writer_desk' || propKind === 'research_desk') addMesh(deskRoot, geos.propBookGeo, mugMat, [-0.46, 0.84, 0.38]);
 
     const chair = buildErgonomicChair();
     chair.position.set(0, 0, -0.48);
     deskRoot.add(chair);
-
     return { deskRoot, screenMaterials, lampShadeMaterial, ringMesh, ringMaterial };
-  };
-
-  const getCachedSkinMat = (hex: string): THREE.MeshStandardMaterial => {
-    const key = hex.trim().toLowerCase();
-    const cached = skinMatCache.get(key);
-    if (cached) return cached;
-    const mat = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.65 });
-    skinMatCache.set(key, mat);
-    extraMaterials.add(mat);
-    return mat;
-  };
-
-  const getCachedHairMat = (hex: string): THREE.MeshStandardMaterial => {
-    const key = hex.trim().toLowerCase();
-    const cached = hairMatCache.get(key);
-    if (cached) return cached;
-    const mat = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.72 });
-    hairMatCache.set(key, mat);
-    extraMaterials.add(mat);
-    return mat;
   };
 
   const buildAvatarMeshes = (cfg: AvatarBuildConfig): BuiltAvatarRig => {
     const avatarGroup = new THREE.Group();
-    const outfitMat = new THREE.MeshStandardMaterial({ color: cfg.accentHex, roughness: 0.58 });
-    const skinMat = getCachedSkinMat(cfg.skinColor);
-    const hairMat = getCachedHairMat(cfg.hairColor);
-    extraMaterials.add(outfitMat);
+    const outfitMat = trackMat(stdMat(cfg.accentHex, 0.58));
+    const skinMat = getCachedColorMat('skin', cfg.skinColor, 0.65);
+    const hairMat = getCachedColorMat('hair', cfg.hairColor, 0.72);
 
-    const torso = new THREE.Mesh(geos.avatarTorsoGeo, outfitMat);
-    torso.position.set(0, 0.34, 0);
-    torso.castShadow = true;
-    avatarGroup.add(torso);
-
-    const collar = new THREE.Mesh(geos.avatarCollarGeo, mats.collarMat);
-    collar.position.set(0, 0.525, 0);
-    avatarGroup.add(collar);
-
-    const neck = new THREE.Mesh(geos.avatarNeckGeo, skinMat);
-    neck.position.set(0, 0.57, 0);
-    avatarGroup.add(neck);
+    addMesh(avatarGroup, geos.avatarTorsoGeo, outfitMat, [0, 0.34, 0], { cast: true });
+    addMesh(avatarGroup, geos.avatarCollarGeo, mats.collarMat, [0, 0.525, 0]);
+    addMesh(avatarGroup, geos.avatarNeckGeo, skinMat, [0, 0.57, 0]);
+    if (cfg.hasTie) addMesh(avatarGroup, geos.tieGeo, mats.tieMat, [0, 0.36, 0.18]);
 
     const headGroup = new THREE.Group();
     headGroup.position.set(0, 0.79, 0.01);
-
-    const head = new THREE.Mesh(geos.avatarHeadGeo, skinMat);
-    head.castShadow = true;
-    headGroup.add(head);
+    addMesh(headGroup, geos.avatarHeadGeo, skinMat, [0, 0, 0], { cast: true });
 
     const styleIdx = ((cfg.hairStyle % hairGeos.length) + hairGeos.length) % hairGeos.length;
     if (styleIdx === 3) {
-      const cap = new THREE.Mesh(hairGeos[0], hairMat);
-      cap.rotation.x = -0.25;
-      cap.position.set(0, 0.02, -0.02);
-      headGroup.add(cap);
-      const bun = new THREE.Mesh(hairGeos[3], hairMat);
-      bun.position.set(0, 0.25, -0.06);
-      headGroup.add(bun);
-    } else {
-      const hair = new THREE.Mesh(hairGeos[styleIdx], hairMat);
-      if (styleIdx === 2) {
-        hair.position.set(0, 0.22, -0.02);
-      } else if (styleIdx === 5) {
-        hair.position.set(0.02, 0.2, -0.01);
-        hair.rotation.z = -0.18;
-      } else {
-        hair.rotation.x = -0.25;
-        hair.position.set(0, 0.03, -0.02);
-      }
-      headGroup.add(hair);
-    }
+      addMesh(headGroup, hairGeos[0], hairMat, [0, 0.02, -0.02], { rot: [-0.25, 0, 0] });
+      addMesh(headGroup, hairGeos[3], hairMat, [0, 0.25, -0.06]);
+    } else if (styleIdx === 2) addMesh(headGroup, hairGeos[2], hairMat, [0, 0.22, -0.02]);
+    else if (styleIdx === 5) addMesh(headGroup, hairGeos[5], hairMat, [0.02, 0.2, -0.01], { rot: [0, 0, -0.18] });
+    else addMesh(headGroup, hairGeos[styleIdx], hairMat, [0, 0.03, -0.02], { rot: [-0.25, 0, 0] });
 
     for (const ex of [-0.078, 0.078]) {
-      const eye = new THREE.Mesh(geos.avatarEyeGeo, mats.eyeMat);
-      eye.position.set(ex, 0.01, 0.215);
-      headGroup.add(eye);
-
-      const blush = new THREE.Mesh(geos.avatarBlushGeo, mats.blushMat);
-      blush.scale.set(1.2, 0.7, 0.4);
-      blush.position.set(ex * 1.45, -0.045, 0.205);
-      headGroup.add(blush);
+      addMesh(headGroup, geos.avatarEyeGeo, mats.eyeMat, [ex, 0.01, 0.215]);
+      addMesh(headGroup, geos.avatarBlushGeo, mats.blushMat, [ex * 1.45, -0.045, 0.205], { scale: [1.2, 0.7, 0.4] });
     }
-
     if (cfg.hasHeadphones) {
-      const band = new THREE.Mesh(geos.headphoneBandGeo, mats.headphoneBandMat);
-      band.position.set(0, 0.03, 0);
-      headGroup.add(band);
-      for (const sx of [-0.245, 0.245]) {
-        const cup = new THREE.Mesh(geos.headphoneCupGeo, mats.headphoneCupMat);
-        cup.rotation.z = Math.PI / 2;
-        cup.position.set(sx, 0, 0);
-        headGroup.add(cup);
-      }
+      addMesh(headGroup, geos.headphoneBandGeo, mats.headphoneBandMat, [0, 0.03, 0]);
+      for (const sx of [-0.245, 0.245]) addMesh(headGroup, geos.headphoneCupGeo, mats.headphoneCupMat, [sx, 0, 0], { rot: [0, 0, Math.PI / 2] });
     }
     if (cfg.hasGlasses) {
-      for (const gx of [-0.078, 0.078]) {
-        const lens = new THREE.Mesh(geos.glassLensGeo, mats.glassFrameMat);
-        lens.position.set(gx, 0.012, 0.228);
-        headGroup.add(lens);
-      }
+      for (const gx of [-0.078, 0.078]) addMesh(headGroup, geos.glassLensGeo, mats.glassFrameMat, [gx, 0.012, 0.228]);
     }
-    if (cfg.hasTie) {
-      const tie = new THREE.Mesh(geos.tieGeo, mats.tieMat);
-      tie.position.set(0, 0.36, 0.18);
-      avatarGroup.add(tie);
-    }
-
     avatarGroup.add(headGroup);
 
-    const leftArmPivot = new THREE.Group();
-    leftArmPivot.position.set(-0.22, 0.46, 0.02);
-    const leftArm = new THREE.Mesh(geos.avatarArmGeo, outfitMat);
-    leftArm.position.set(0, -0.12, 0.08);
-    leftArm.rotation.x = -Math.PI / 3.2;
-    leftArm.castShadow = true;
-    leftArmPivot.add(leftArm);
-    avatarGroup.add(leftArmPivot);
-
-    const rightArmPivot = new THREE.Group();
-    rightArmPivot.position.set(0.22, 0.46, 0.02);
-    const rightArm = new THREE.Mesh(geos.avatarArmGeo, outfitMat);
-    rightArm.position.set(0, -0.12, 0.08);
-    rightArm.rotation.x = -Math.PI / 3.2;
-    rightArm.castShadow = true;
-    rightArmPivot.add(rightArm);
-    avatarGroup.add(rightArmPivot);
-
-    const leftLegPivot = new THREE.Group();
-    leftLegPivot.position.set(-0.09, 0.14, 0);
-    const leftLeg = new THREE.Mesh(geos.avatarLegGeo, mats.pantsMat);
-    leftLeg.position.set(0, -0.1, 0);
-    leftLeg.castShadow = true;
-    leftLegPivot.add(leftLeg);
-    const leftShoe = new THREE.Mesh(geos.avatarShoeGeo, mats.shoeMat);
-    leftShoe.position.set(0, -0.22, 0.04);
-    leftLegPivot.add(leftShoe);
-    avatarGroup.add(leftLegPivot);
-
-    const rightLegPivot = new THREE.Group();
-    rightLegPivot.position.set(0.09, 0.14, 0);
-    const rightLeg = new THREE.Mesh(geos.avatarLegGeo, mats.pantsMat);
-    rightLeg.position.set(0, -0.1, 0);
-    rightLeg.castShadow = true;
-    rightLegPivot.add(rightLeg);
-    const rightShoe = new THREE.Mesh(geos.avatarShoeGeo, mats.shoeMat);
-    rightShoe.position.set(0, -0.22, 0.04);
-    rightLegPivot.add(rightShoe);
-    avatarGroup.add(rightLegPivot);
+    const makeLimb = (pivotPos: Vec3, geo: THREE.BufferGeometry, mat: THREE.Material, pos: Vec3, rot?: Vec3, shoePos?: Vec3): THREE.Group => {
+      const pivot = new THREE.Group();
+      pivot.position.set(...pivotPos);
+      addMesh(pivot, geo, mat, pos, { rot, cast: true });
+      if (shoePos) addMesh(pivot, geos.avatarShoeGeo, mats.shoeMat, shoePos);
+      avatarGroup.add(pivot);
+      return pivot;
+    };
 
     return {
-      avatarGroup,
-      headGroup,
-      leftArmPivot,
-      rightArmPivot,
-      leftLegPivot,
-      rightLegPivot,
+      avatarGroup, headGroup,
+      leftArmPivot: makeLimb([-0.22, 0.46, 0.02], geos.avatarArmGeo, outfitMat, [0, -0.12, 0.08], [-Math.PI / 3.2, 0, 0]),
+      rightArmPivot: makeLimb([0.22, 0.46, 0.02], geos.avatarArmGeo, outfitMat, [0, -0.12, 0.08], [-Math.PI / 3.2, 0, 0]),
+      leftLegPivot: makeLimb([-0.09, 0.14, 0], geos.avatarLegGeo, mats.pantsMat, [0, -0.1, 0], undefined, [0, -0.22, 0.04]),
+      rightLegPivot: makeLimb([0.09, 0.14, 0], geos.avatarLegGeo, mats.pantsMat, [0, -0.1, 0], undefined, [0, -0.22, 0.04]),
     };
   };
 
   const buildServerRack42U = (): THREE.Group => {
     const rack = new THREE.Group();
-    const body = new THREE.Mesh(geos.rackBodyGeo, mats.rackMat);
-    body.position.set(0, 1.04, 0);
-    body.castShadow = true;
-    rack.add(body);
-
-    const glass = new THREE.Mesh(geos.rackGlassGeo, mats.rackGlassMat);
-    glass.position.set(0, 1.04, 0.365);
-    rack.add(glass);
-
-    const ledCount = 16;
-    const ledInst = new THREE.InstancedMesh(geos.rackLedGeo, mats.rackLedMat, ledCount);
+    addMesh(rack, geos.rackBodyGeo, mats.rackMat, [0, 1.04, 0], { cast: true });
+    addMesh(rack, geos.rackGlassGeo, mats.rackGlassMat, [0, 1.04, 0.365]);
+    const ledInst = new THREE.InstancedMesh(geos.rackLedGeo, mats.rackLedMat, 16);
     const dummy = new THREE.Object3D();
-    for (let i = 0; i < ledCount; i += 1) {
-      const row = Math.floor(i / 2);
-      const col = i % 2;
-      dummy.position.set(-0.18 + col * 0.36, 0.34 + row * 0.2, 0.372);
+    for (let i = 0; i < 16; i += 1) {
+      dummy.position.set(-0.18 + (i % 2) * 0.36, 0.34 + Math.floor(i / 2) * 0.2, 0.372);
       dummy.updateMatrix();
       ledInst.setMatrixAt(i, dummy.matrix);
     }
@@ -753,118 +446,55 @@ export function createProceduralDioramaPool() {
 
   const buildSoftboxTripod = (): THREE.Group => {
     const grp = new THREE.Group();
-    const pole = new THREE.Mesh(geos.tripodPoleGeo, mats.deskLegMat);
-    pole.position.set(0, 1.02, 0);
-    grp.add(pole);
-
+    addMesh(grp, geos.tripodPoleGeo, mats.deskLegMat, [0, 1.02, 0]);
     for (let i = 0; i < 3; i += 1) {
-      const leg = new THREE.Mesh(geos.tripodLegGeo, mats.deskLegMat);
-      const angle = (i * Math.PI * 2) / 3;
-      leg.position.set(Math.cos(angle) * 0.24, 0.42, Math.sin(angle) * 0.24);
-      leg.rotation.z = Math.cos(angle) * 0.4;
-      leg.rotation.x = -Math.sin(angle) * 0.4;
-      grp.add(leg);
+      const a = (i * Math.PI * 2) / 3;
+      addMesh(grp, geos.tripodLegGeo, mats.deskLegMat, [Math.cos(a) * 0.24, 0.42, Math.sin(a) * 0.24], { rot: [-Math.sin(a) * 0.4, 0, Math.cos(a) * 0.4] });
     }
-
-    const hood = new THREE.Mesh(geos.softboxHoodGeo, mats.bezelMat);
-    hood.position.set(0, 1.72, 0.08);
-    hood.rotation.x = 0.22;
-    grp.add(hood);
-
-    const face = new THREE.Mesh(geos.softboxFaceGeo, mats.softboxMat);
-    face.position.set(0, 1.69, 0.215);
-    face.rotation.x = 0.22;
-    grp.add(face);
+    addMesh(grp, geos.softboxHoodGeo, mats.bezelMat, [0, 1.72, 0.08], { rot: [0.22, 0, 0] });
+    addMesh(grp, geos.softboxFaceGeo, mats.softboxMat, [0, 1.69, 0.215], { rot: [0.22, 0, 0] });
     return grp;
   };
 
   const buildEasel = (): THREE.Group => {
     const grp = new THREE.Group();
-    for (const [lx, lz, rz, rx] of [
-      [-0.24, 0.14, -0.14, -0.12],
-      [0.24, 0.14, 0.14, -0.12],
-      [0, -0.26, 0, 0.28],
-    ]) {
-      const leg = new THREE.Mesh(geos.easelLegGeo, mats.easelWoodMat);
-      leg.position.set(lx, 0.72, lz);
-      leg.rotation.set(rx, 0, rz);
-      grp.add(leg);
+    for (const [lx, lz, rz, rx] of [[-0.24, 0.14, -0.14, -0.12], [0.24, 0.14, 0.14, -0.12], [0, -0.26, 0, 0.28]]) {
+      addMesh(grp, geos.easelLegGeo, mats.easelWoodMat, [lx, 0.72, lz], { rot: [rx, 0, rz] });
     }
-    const board = new THREE.Mesh(geos.easelBoardGeo, mats.deskLightMat);
-    board.position.set(0, 1.05, 0.06);
-    board.rotation.x = -0.14;
-    grp.add(board);
-
-    const artGeo = createUvPlaneGeo(0.68, 0.48, 0, 0, 0.5, 1);
-    extraGeometries.add(artGeo);
-    const art = new THREE.Mesh(artGeo, mats.boardTexMat);
-    art.position.set(0, 1.05, 0.085);
-    art.rotation.x = -0.14;
-    grp.add(art);
+    addMesh(grp, geos.easelBoardGeo, mats.deskLightMat, [0, 1.05, 0.06], { rot: [-0.14, 0, 0] });
+    addMesh(grp, trackGeo(createUvPlaneGeo(0.68, 0.48, 0, 0, 0.5, 1)), mats.boardTexMat, [0, 1.05, 0.085], { rot: [-0.14, 0, 0] });
     return grp;
   };
 
-  const buildWallBoard = (
-    variant: 'moodboard' | 'kpi',
-    width = 2.6,
-    height = 1.25
-  ): THREE.Group => {
+  const buildWallBoard = (variant: 'moodboard' | 'kpi', width = 2.6, height = 1.25): THREE.Group => {
     const grp = new THREE.Group();
-    const frameGeo = new RoundedBoxGeometry(width + 0.16, height + 0.16, 0.06, 2, 0.02);
-    extraGeometries.add(frameGeo);
-    const frame = new THREE.Mesh(frameGeo, mats.bezelMat);
-    grp.add(frame);
-
     const [uMin, uMax] = variant === 'moodboard' ? [0, 0.5] : [0.5, 1];
-    const faceGeo = createUvPlaneGeo(width, height, uMin, 0, uMax, 1);
-    extraGeometries.add(faceGeo);
-    const face = new THREE.Mesh(faceGeo, mats.boardTexMat);
-    face.position.set(0, 0, 0.035);
-    grp.add(face);
+    addMesh(grp, trackGeo(new RoundedBoxGeometry(width + 0.16, height + 0.16, 0.06, 2, 0.02)), mats.bezelMat, [0, 0, 0]);
+    addMesh(grp, trackGeo(createUvPlaneGeo(width, height, uMin, 0, uMax, 1)), mats.boardTexMat, [0, 0, 0.035]);
     return grp;
   };
 
-  const owns = (item: THREE.BufferGeometry | THREE.Material | THREE.Texture): boolean => {
-    if (item instanceof THREE.Texture) return ownedTextures.has(item);
-    if (item instanceof THREE.BufferGeometry) {
-      return ownedGeometries.has(item) || extraGeometries.has(item);
-    }
-    return ownedMaterials.has(item) || extraMaterials.has(item);
-  };
+  const owns = (item: THREE.BufferGeometry | THREE.Material | THREE.Texture): boolean =>
+    item instanceof THREE.Texture
+      ? ownedTex.has(item)
+      : item instanceof THREE.BufferGeometry
+        ? ownedGeos.has(item) || extraGeos.has(item)
+        : ownedMats.has(item) || extraMats.has(item);
 
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
-    for (const tex of ownedTextures) tex.dispose();
-    for (const geo of ownedGeometries) geo.dispose();
-    for (const geo of extraGeometries) geo.dispose();
-    for (const mat of ownedMaterials) mat.dispose();
-    for (const mat of extraMaterials) mat.dispose();
-    ownedTextures.clear();
-    ownedGeometries.clear();
-    extraGeometries.clear();
-    ownedMaterials.clear();
-    extraMaterials.clear();
+    for (const set of [ownedTex, ownedGeos, extraGeos, ownedMats, extraMats]) {
+      for (const item of set) item.dispose();
+      set.clear();
+    }
     screenGeoCache.clear();
-    skinMatCache.clear();
-    hairMatCache.clear();
+    colorMatCache.clear();
   };
 
   return {
-    textures,
-    geos,
-    mats,
-    hairGeos,
-    getAtlasScreenGeo,
-    buildErgonomicChair,
-    buildStationDesk,
-    buildAvatarMeshes,
-    buildServerRack42U,
-    buildSoftboxTripod,
-    buildEasel,
-    buildWallBoard,
-    owns,
-    dispose,
+    textures, geos, mats, hairGeos, getAtlasScreenGeo, buildErgonomicChair, buildStationDesk,
+    buildAvatarMeshes, buildServerRack42U, buildSoftboxTripod, buildEasel, buildWallBoard, owns, dispose,
   };
 }
 

@@ -19,3 +19,4 @@ date	slug	department	flow	loops	fpy	outcome	notes
 2026-12-18	2026-12-18-3d-campus-redesign-full-roles	Mixed	Full Flow (Đa Phương Án)	2	0	DONE	Tái thiết kế mô hình 3D Campus (8 phòng / 18 vị trí / Diorama procedural)
 2026-12-18	2026-12-18-agent-competency-audit-and-upgrade	Mixed	Full Flow (Đa Phương Án)	2	0	DONE	Kiểm toán 17/17 agent & nâng cấp 2-Tier Playbook + noncode-gate --strict
 2026-12-18	2026-12-18-global-plugin-scripts-and-playbook	Tech	Full Flow	1	1	DONE	Đóng gói scripts + doall-playbook vào Global Plugin, vá findRepoRoot và fallback 16 SKILL/8 playbook
+2026-12-18	2026-12-18-three-wave-optimization	Mixed	Full Flow (Đa Phương Án)	2	0	DONE	Tối ưu 3 đợt (-100% rác scratch, -30.1% server, -36.6% tests, vá CR3-01, 0 stderr warning)
