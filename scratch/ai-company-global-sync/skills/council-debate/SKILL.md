@@ -32,7 +32,7 @@ Trước khi mở phiên, tham chiếu **`references/playbook.md`** để áp d�
    - Nếu đồng thuận sớm ở lượt 2 → kết thúc bằng `[ĐÃ CHỐT]`.
    - **Trần cứng 3 lượt:** Hết lượt 3 mà vẫn còn bất đồng nhỏ → `Moderator` bắt buộc chốt phương án khả dụng tốt nhất bằng token **`[CHỐT TẠM — BEST AVAILABLE 3/3]`** ở cuối dòng và chuyển ngay sang pha tổng hợp (không kéo dài sang lượt 4).
 4. **Clean Synthesis (`01c-council-synthesis.md` & `00-master-brief.md`):**
-   - `Moderator` xuất `01c-council-synthesis.md` sạch sẽ, tách biệt quyết định cuối khỏi nhiễu tranh luận để các Khối thực thi bám theo và vượt qua kiểm tra `node .agents/scripts/verify-task-gate.mjs`.
+   - `Moderator` xuất `01c-council-synthesis.md` sạch sẽ, tách biệt quyết định cuối khỏi nhiễu tranh luận để các Khối thực thi bám theo và vượt qua kiểm tra `node .agents/scripts/verify-task-gate.mjs` (hoặc bản Global Plugin `~/.gemini/config/plugins/ai-company/scripts/verify-task-gate.mjs` và `noncode-gate.mjs` nếu repo chưa có).
 
 ## 4. Mẫu Output (`01c-council-synthesis.md`)
 ```markdown

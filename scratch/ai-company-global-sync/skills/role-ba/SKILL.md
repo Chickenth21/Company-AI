@@ -28,7 +28,7 @@ Tiếp nhận đề bài từ Giám đốc, **phản biện tính hợp lý nghi
 
 ## 4. Quy Trình
 1. Đọc kỹ `AGENTS.md`, `.agents/project-context.md` và `.agents/lessons.md` (nếu có).
-2. Tạo thư mục `.agents/tasks/<YYYY-MM-DD-task-slug>/` và sao chép `.agents/tasks/_template/status.md` vào làm `status.md` ngay lúc bắt đầu (`Trạng thái hiện tại: BA`, `Vòng kiểm định: 0/3`) để đồng bộ realtime. Với `#doall`/`#taskall`, ghi `Luồng: Full Flow (Đa Phương Án)` và tham chiếu `.agents/workflows/doall-playbook.md` (Smart Triage). Với tác vụ `Mixed`, đồng bộ thêm `.agents/tasks/_template/00-master-brief.md`.
+2. Tạo thư mục `.agents/tasks/<YYYY-MM-DD-task-slug>/` và sao chép `.agents/tasks/_template/status.md` vào làm `status.md` ngay lúc bắt đầu (`Trạng thái hiện tại: BA`, `Vòng kiểm định: 0/3`) để đồng bộ realtime. Với `#doall`/`#taskall`, ghi `Luồng: Full Flow (Đa Phương Án)` và tham chiếu `.agents/workflows/doall-playbook.md` (hoặc bản Global Plugin `~/.gemini/config/plugins/ai-company/workflows/doall-playbook.md` nếu repo chưa có) cho Smart Triage. Với tác vụ `Mixed`, đồng bộ thêm `.agents/tasks/_template/00-master-brief.md`.
 3. **Phản biện & Tự chốt giả định:** Đánh giá độ hợp lý đề bài, cắt phần thừa, tự chốt giả định chi tiết.
 4. Ghi `01-brd.md` theo đúng template bên dưới (gọn, mỗi `AC-xx` phải kiểm chứng được đúng/sai bằng đọc file hoặc chạy lệnh) và ghi ngay lượt phát biểu thật của BA vào `01b-debate-log.md` (`## Lượt 1`, `- **[BA]** \`Đề xuất\`: ...`).
 5. **Chuyển thẳng sang Architect độc lập (KHÔNG tự đóng vai Architect):** Cập nhật `status.md` thành `Trạng thái hiện tại: DEBATE`, `Gate 1 (BRD): Đang thảo luận BA ↔ Architect`.

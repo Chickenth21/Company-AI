@@ -18,7 +18,7 @@ description: >-
 ## 3. Quy Trình & Bàn Giao Khép Kín
 1. Cập nhật `status.md`, phân kỳ tối thiểu **3-Territory** đối lập trước khi chọn Big Idea, áp dụng bộ lọc **Anti-AI-Slop** và khóa **Creative Direction Brief**.
 2. Khi tranh luận Cấp 1/Cấp 2 (trần **3 lượt**, chốt `[CHỐT TẠM — BEST AVAILABLE 3/3]` nếu chạm trần): ghi `01b-debate-log.md` với nhãn `- **[Creative Director]**`.
-3. Giao việc cho `role-writer`/`role-designer`/`role-video-producer` kèm ràng buộc định lượng; kiểm qua `role-critic` (`03-critic-report.md`) và **`node .agents/scripts/noncode-gate.mjs --strict`**.
+3. Giao việc cho `role-writer`/`role-designer`/`role-video-producer` kèm ràng buộc định lượng; kiểm qua `role-critic` (`03-critic-report.md`) và **`node .agents/scripts/noncode-gate.mjs --strict`** (fallback Global Plugin `~/.gemini/config/plugins/ai-company/scripts/noncode-gate.mjs`).
 4. Nếu `role-critic` báo `FAIL`, điều phối sửa trong tối đa **3 vòng** (chạm `3/3` → `ESCALATED`).
 
 ## 4. Định Dạng Output (Output Template — `creative-brief.md`)

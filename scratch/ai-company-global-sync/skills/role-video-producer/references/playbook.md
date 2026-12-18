@@ -36,4 +36,4 @@
 - [ ] Đã kiểm khớp tốc độ đọc VO (`130–150 WPM`) với thời lượng từng shot?
 - [ ] Đã khóa thông số âm thanh chuẩn **`-14 LUFS`**, `VO -6dB`, `BGM -18dB` (ducking) + SFX?
 - [ ] Mọi text overlay, phụ đề và CTA đều nằm trong vùng **Safe-Zone** (`9:16` hoặc `16:9`) và đã đồng bộ asset với `role-designer`?
-- [ ] Đã chạy `node .agents/scripts/noncode-gate.mjs --strict --role video --file <video-file.md>` đạt `Exit Code 0`?
+- [ ] Đã chạy `node .agents/scripts/noncode-gate.mjs --strict --role video --file <video-file.md>` (hoặc bản Global Plugin `~/.gemini/config/plugins/ai-company/scripts/noncode-gate.mjs` nếu repo chưa có) đạt `Exit Code 0`?

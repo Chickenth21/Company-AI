@@ -37,4 +37,4 @@
 - [ ] Đã xác định rõ **North Star Metric** kèm số **Baseline** hiện tại và **Mục tiêu** định lượng?
 - [ ] Đã đặt tối thiểu 1 **Guardrail Metric** có ngưỡng cảnh báo để tránh tác dụng phụ?
 - [ ] Đã chỉ rõ giả định rủi ro nhất (**RAT**) hoặc nhánh **Opportunity-Solution Tree** cần kiểm chứng?
-- [ ] Đã chạy `node .agents/scripts/noncode-gate.mjs --strict --role pm --file <pm-file.md>` đạt `Exit Code 0`?
+- [ ] Đã chạy `node .agents/scripts/noncode-gate.mjs --strict --role pm --file <pm-file.md>` (hoặc bản Global Plugin `~/.gemini/config/plugins/ai-company/scripts/noncode-gate.mjs` nếu repo chưa có) đạt `Exit Code 0`?

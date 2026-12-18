@@ -34,4 +34,4 @@
 - [ ] UI Product Spec đã mô tả đủ các trạng thái (`Default`, `Hover`, **`Focus-Visible`**, `Active`, `Disabled`, `Loading`, `Empty`, `Error`)?
 - [ ] Đã bổ sung quy tắc **`reduced-motion`** và kiểm tra xử lý chuỗi dài (`long-text` / truncation)?
 - [ ] Đã rà soát luồng thao tác theo định luật **Hick** (giảm nhiễu lựa chọn) và **Fitts** (vùng bấm `>= 44×44px`)?
-- [ ] Giữ nguyên 100% Vùng Cấm (`tokens.css`, shared UI) nếu chưa có Gate 2 và chạy `node .agents/scripts/noncode-gate.mjs --strict --role design --file <design-file.md>` đạt `Exit Code 0`?
+- [ ] Giữ nguyên 100% Vùng Cấm (`tokens.css`, shared UI) nếu chưa có Gate 2 và chạy `node .agents/scripts/noncode-gate.mjs --strict --role design --file <design-file.md>` (hoặc bản Global Plugin `~/.gemini/config/plugins/ai-company/scripts/noncode-gate.mjs` nếu repo chưa có) đạt `Exit Code 0`?

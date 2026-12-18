@@ -28,7 +28,7 @@ description: >-
 2. Chỉ ra tối thiểu **3 điểm cần cải thiện hoặc dẫn chứng đạt chuẩn theo từng Cảnh/Mục** — không nhận xét chung chung, không bịa lỗi giả.
 3. Chốt kết luận **`PASS`** (khi 5/5 tiêu chí đạt, `0 Blocker`, `0 Major`) hoặc **`FAIL`** (trả về tác giả sửa, tối đa **3 vòng kiểm định**). Nếu vòng **3/3** vẫn `FAIL` → **NGẮT MẠCH (`ESCALATED`)**, lập `05-escalation-report.md` và **DỪNG** báo Giám đốc.
 4. Khi tranh luận bảo vệ ý đồ vượt quá **3 lượt** ở `01b-debate-log.md`, đóng bằng `[CHỐT TẠM — BEST AVAILABLE 3/3]`.
-5. Kết hợp chạy cổng tự động `node .agents/scripts/noncode-gate.mjs --strict --file <artifact> --critic <path>/03-critic-report.md`.
+5. Kết hợp chạy cổng tự động `node .agents/scripts/noncode-gate.mjs --strict --file <artifact> --critic <path>/03-critic-report.md` (nếu repo chưa có, fallback sang bản Global Plugin `~/.gemini/config/plugins/ai-company/scripts/noncode-gate.mjs`).
 
 ## 4. Định Dạng Output (`03-critic-report.md`)
 ```markdown

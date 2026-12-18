@@ -37,4 +37,4 @@
 - [ ] Quét toàn bộ bản thảo qua **AI-Slop** và kiểm xác thực `[Fact]`/số liệu?
 - [ ] Phân cấp mọi lỗi đúng **Severity Calibration** (`Blocker`, `Major`, `Minor`) kèm hướng sửa?
 - [ ] Có tối thiểu `>= 3` dẫn chứng Cảnh/Mục hoặc `CR-xx` (kể cả khi `PASS`, không bịa lỗi)?
-- [ ] Đã chạy `node .agents/scripts/noncode-gate.mjs --strict --file <artifact> --critic <path>/03-critic-report.md` và tuân thủ ngắt mạch `3/3`?
+- [ ] Đã chạy `node .agents/scripts/noncode-gate.mjs --strict --file <artifact> --critic <path>/03-critic-report.md` (hoặc bản Global Plugin `~/.gemini/config/plugins/ai-company/scripts/noncode-gate.mjs` nếu repo chưa có) và tuân thủ ngắt mạch `3/3`?

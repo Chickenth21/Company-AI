@@ -33,4 +33,4 @@
 - [ ] Đã tính toán ít nhất 3 chỉ số kinh tế đơn vị (**CAC**, **LTV**, **CVR**, **CTR**, **ROAS**, **Payback**)?
 - [ ] Có **Experiment Card** rõ giả thuyết A/B, **MDE** (hoặc **ICE**) và ngưỡng cứng **Kill/Scale**?
 - [ ] Đã lập bảng xử lý **Objection** hàng đầu của khách hàng kèm bằng chứng xác thực từ `role-researcher`?
-- [ ] Đã chạy `node .agents/scripts/noncode-gate.mjs --strict --role marketing --file <marketing-file.md>` đạt `Exit Code 0` và sẵn sàng qua `role-critic`?
+- [ ] Đã chạy `node .agents/scripts/noncode-gate.mjs --strict --role marketing --file <marketing-file.md>` (hoặc bản Global Plugin `~/.gemini/config/plugins/ai-company/scripts/noncode-gate.mjs` nếu repo chưa có) đạt `Exit Code 0` và sẵn sàng qua `role-critic`?

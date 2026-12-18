@@ -46,3 +46,4 @@ Tài liệu chi tiết quy trình `#doall` / `#taskall` (tách khỏi `AGENTS.md
 3. **Dọn worktree sau khi áp code:**
    - Kiểm tra `git worktree list`: nếu còn worktree/branch tạm (`workflow-self-*` hoặc `_wt-*`), gỡ mọi Junction còn sót bằng `cmd /c rmdir` trước, rồi chạy `git worktree remove --force` và `git branch -D`.
    - Xác minh sạch sẽ bằng `node .agents/scripts/verify-task-gate.mjs --task <slug> --check-worktrees`.
+   - *(Fallback Global Plugin: nếu repo hiện tại chưa có `.agents/scripts/verify-task-gate.mjs`, dùng `~/.gemini/config/plugins/ai-company/scripts/verify-task-gate.mjs` trên bash hoặc `"$env:USERPROFILE\.gemini\config\plugins\ai-company\scripts\verify-task-gate.mjs"` trên Windows PowerShell.)*

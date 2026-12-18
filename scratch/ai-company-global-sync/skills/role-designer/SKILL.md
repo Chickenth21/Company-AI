@@ -18,7 +18,7 @@ Thiết kế bố cục thị giác, hệ thống phân cấp thông tin (visual
 1. Phân tách rõ 2 chế độ (áp dụng **8pt Grid**, **Hick/Fitts** và **WCAG AA `4.5:1`**):
    - **UI Product Spec:** Đủ 8 trạng thái (`Default`, `Hover`, `Focus-Visible`, `Active`, `Disabled`, `Loading`, `Empty`, `Error`), responsive, `reduced-motion` và giữ Vùng Cấm (`tokens.css`).
    - **Marketing / Visual Asset:** Khóa Focal Point, kích thước/tỷ lệ, Safe-Zone và tương phản `>= 4.5:1`.
-2. Dự án code → chuyển `role-architect` / `role-dev`; sản phẩm Creative → chuyển `role-critic` + **`node .agents/scripts/noncode-gate.mjs --strict --role design --file <design-file.md>`** (tối đa **3 vòng**, chạm `3/3` → `ESCALATED`).
+2. Dự án code → chuyển `role-architect` / `role-dev`; sản phẩm Creative → chuyển `role-critic` + **`node .agents/scripts/noncode-gate.mjs --strict --role design --file <design-file.md>`** (fallback Global Plugin `~/.gemini/config/plugins/ai-company/scripts/noncode-gate.mjs`, tối đa **3 vòng**, chạm `3/3` → `ESCALATED`).
 
 ## 4. Định Dạng Output (Output Template — `design-spec.md`)
 ```markdown

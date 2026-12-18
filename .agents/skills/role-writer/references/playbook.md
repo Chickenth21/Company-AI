@@ -34,4 +34,4 @@
 - [ ] Đã đo tổng số từ lời bình / bài viết theo chuẩn **WPM (`130–150 WPM`)** và ghi rõ thời lượng đọc?
 - [ ] Đã thay thế toàn bộ tính từ sáo rỗng bằng chi tiết cụ thể theo nguyên tắc **Show Don't Tell**?
 - [ ] Không dính bất kỳ cụm từ AI-Slop sáo rỗng nào và giữ đúng giọng điệu `brand-bible.md` / `story-bible.md`?
-- [ ] **CTA / Payoff** khớp 100% mục tiêu `00-master-brief.md` và đã chạy `node .agents/scripts/noncode-gate.mjs --strict --role writer --file <script-file.md>` đạt `Exit Code 0`?
+- [ ] **CTA / Payoff** khớp 100% mục tiêu `00-master-brief.md` và đã chạy `node .agents/scripts/noncode-gate.mjs --strict --role writer --file <script-file.md>` (hoặc bản Global Plugin `~/.gemini/config/plugins/ai-company/scripts/noncode-gate.mjs` nếu repo chưa có) đạt `Exit Code 0`?

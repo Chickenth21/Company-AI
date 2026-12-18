@@ -17,7 +17,7 @@ Sáng tác kịch bản video, lời thoại, bài viết, landing copy và thô
 ## 3. Quy Trình & Bàn Giao Khép Kín
 1. Chọn framework (**PAS / AIDA / StoryBrand / 3-Act**), khóa CTA, kênh đích và ngân sách tốc độ đọc (**130–150 WPM** cho lời bình).
 2. Viết **>= 3 biến thể Hook**, áp dụng **Show Don't Tell**, loại bỏ văn mẫu sáo rỗng (**Anti-AI-Slop**) và gắn `[Fact]` xác thực.
-3. Sạch `TBD`/`TODO`/`<...>`, chuyển `role-critic` (`03-critic-report.md`) và chạy **`node .agents/scripts/noncode-gate.mjs --strict --role writer --file <script-file.md>`**.
+3. Sạch `TBD`/`TODO`/`<...>`, chuyển `role-critic` (`03-critic-report.md`) và chạy **`node .agents/scripts/noncode-gate.mjs --strict --role writer --file <script-file.md>`** (fallback Global Plugin `~/.gemini/config/plugins/ai-company/scripts/noncode-gate.mjs`).
 4. Nếu `role-critic` báo `FAIL` (hoặc tranh luận trần **3 lượt** chốt `[CHỐT TẠM — BEST AVAILABLE 3/3]`): sửa theo từng mã `CR-xx`, tối đa **3 vòng**.
 
 ## 4. Định Dạng Output (Output Template — `script-copy.md`)

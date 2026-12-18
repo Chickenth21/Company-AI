@@ -23,7 +23,7 @@ Kiểm duyệt độc lập thay đổi thực tế **sau khi Hard Gate công c�
 
 ## 3. Quy Trình
 1. Cập nhật **ngay** `status.md` sang `REVIEW` khi bắt đầu (trước khi chạy `git diff`). Ở chế độ 3 góc song song, **điều phối** cập nhật `status.md` trước khi gọi subagent; các subagent không ghi file để tránh ghi đè.
-2. Xác nhận Hard Gate đã PASS (điều phối báo kèm lệnh + exit code và cổng `node .agents/scripts/verify-task-gate.mjs` / `doall-playbook.md` nếu `#doall`). Chưa có → trả về điều phối, không review.
+2. Xác nhận Hard Gate đã PASS (điều phối báo kèm lệnh + exit code và cổng `node .agents/scripts/verify-task-gate.mjs` / `.agents/workflows/doall-playbook.md` nếu `#doall`, hoặc bản Global Plugin `~/.gemini/config/plugins/ai-company/scripts/verify-task-gate.mjs` & `workflows/doall-playbook.md` nếu repo chưa có). Chưa có → trả về điều phối, không review.
 3. **Chọn chế độ review:**
    - **Full Flow chạm `≥ 4` file → Review song song 3 góc:** điều phối gọi **3 `role-reviewer` subagent độc lập, song song**, mỗi subagent dùng đúng mẫu prompt ở Mục 6:
      - **Góc ① — Spec & AC Compliance:** đối chiếu `git diff` với từng `AC-xx`, `Allowed/Forbidden Files`, cấu trúc hàm/API trong `02-tech-spec.md` (thiếu / thừa / sai spec).

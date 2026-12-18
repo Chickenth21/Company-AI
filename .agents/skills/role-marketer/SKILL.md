@@ -18,7 +18,7 @@ Xây dựng chiến lược tiếp cận thị trường (Go-To-Market), phễu 
 1. Khóa **ICP Messaging Matrix** (Pain → Proof → Value) và chọn kênh trọng tâm (tránh dàn trải).
 2. Thiết kế phễu **AARRR**, toán đơn vị (**`CAC`/`LTV`/`CVR`/`Payback`**), **KPI** định lượng, **CTA** nhất quán, **Experiment Card** (`ICE`, `MDE`, Kill/Scale) và bảng xử lý **Objection**.
 3. Đặt đầu bài nội dung cụ thể cho Khối Creative (`role-creative-director`, `role-writer`).
-4. **Cổng QA khép kín:** Chuyển qua **`role-critic` (`03-critic-report.md`)** và chạy **`node .agents/scripts/noncode-gate.mjs --strict --role marketing --file <marketing-file.md>`** trước khi báo Giám đốc.
+4. **Cổng QA khép kín:** Chuyển qua **`role-critic` (`03-critic-report.md`)** và chạy **`node .agents/scripts/noncode-gate.mjs --strict --role marketing --file <marketing-file.md>`** (fallback Global Plugin `~/.gemini/config/plugins/ai-company/scripts/noncode-gate.mjs`) trước khi báo Giám đốc.
 
 ## 4. Định Dạng Output (Output Template — `marketing-plan.md`)
 ```markdown

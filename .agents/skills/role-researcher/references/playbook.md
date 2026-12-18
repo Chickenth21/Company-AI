@@ -35,4 +35,4 @@
 - [ ] Các kết luận trọng yếu đã qua đối chiếu **Triangulation** tối thiểu từ 2–3 nguồn độc lập?
 - [ ] Đã có mục **Disconfirming Evidence** (bằng chứng phản chứng) và liệt kê trung thực khoảng trống dữ liệu?
 - [ ] Mỗi nhận định `[Suy luận]` đều gắn nhãn **Confidence (`High/Medium/Low`)** và dẫn ra **So What** hành động?
-- [ ] Đã chạy `node .agents/scripts/noncode-gate.mjs --strict --role research --file <research-file.md>` đạt `Exit Code 0`?
+- [ ] Đã chạy `node .agents/scripts/noncode-gate.mjs --strict --role research --file <research-file.md>` (hoặc bản Global Plugin `~/.gemini/config/plugins/ai-company/scripts/noncode-gate.mjs` nếu repo chưa có) đạt `Exit Code 0`?

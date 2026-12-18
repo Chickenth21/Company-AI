@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 
@@ -74,10 +75,27 @@ function resolveTaskDir(cwd, taskArg) {
   return { taskDir: dirs[0]?.full ?? null, repoRoot: cwd };
 }
 
+function isProjectAgentsDir(dir) {
+  const resolvedDir = path.resolve(dir);
+  if (resolvedDir === path.resolve(os.homedir())) {
+    return false;
+  }
+  const agentsDir = path.join(resolvedDir, '.agents');
+  if (!fs.existsSync(agentsDir)) {
+    return false;
+  }
+  return (
+    fs.existsSync(path.join(agentsDir, 'tasks')) ||
+    fs.existsSync(path.join(agentsDir, 'scripts')) ||
+    fs.existsSync(path.join(agentsDir, 'lessons.md')) ||
+    fs.existsSync(path.join(agentsDir, 'project-context.md'))
+  );
+}
+
 function findRepoRoot(taskDir, fallbackCwd) {
   let cur = path.resolve(taskDir);
   for (let i = 0; i < 6; i += 1) {
-    if (fs.existsSync(path.join(cur, '.agents')) || fs.existsSync(path.join(cur, 'AGENTS.md'))) {
+    if (isProjectAgentsDir(cur) || fs.existsSync(path.join(cur, 'AGENTS.md'))) {
       return cur;
     }
     const parent = path.dirname(cur);

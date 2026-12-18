@@ -32,3 +32,15 @@
 - **#doall / #taskall:** 2 Architect viết phương án ra nháp riêng hoặc `send_message`; copy test untracked vào nhánh Dev (`Workspace: "branch"` — Dev cấm sửa test nhưng được phản biện qua điều phối); xuất patch + `[CREATE]` ra `scratch/` và gỡ Junction `cmd /c rmdir` (cấm `Remove-Item -Recurse`); trọng tài theo `Allowed Files` (`git status --porcelain`, trừ baseline chưa commit), PASS Hard Gate + `git diff --numstat` nhỏ nhất; áp về bằng `git apply` và kiểm `git worktree list` sạch.
 - **No-Bug-Twice, Iron Law & Chống Ngụy Biện:** Mỗi lỗi lọt thêm 1 dòng vào `.agents/lessons.md` + ghi Regression TC vào `.agents/qa/regression-tc.md`. CẤM báo `DONE`/`PASS` khi chưa chạy kiểm chứng mới nhất sau lần sửa cuối; không tin báo cáo tự khai thay Hard Gate; vá 3 lần fail → `systematic-debugging`.
 - **Ngắt mạch 3 vòng:** Hết **3/3** vẫn `FAIL` → `ESCALATED`, lập `05-escalation-report.md` (Lỗi hiện tại / Đã thử sửa cách nào / Đang kẹt ở đâu) và **DỪNG**.
+
+---
+
+## 3. Đường Dẫn Script & Playbook (Workspace-First → Global Plugin Fallback)
+
+Ưu tiên dùng file trong `.agents/` của repo nếu tồn tại; khi repo ngoài chưa có, fallback sang bản đóng gói trong Global Plugin:
+
+| Tài nguyên | Workspace (Ưu tiên) | POSIX / bash (Fallback) | Windows PowerShell (Fallback) |
+| :--- | :--- | :--- | :--- |
+| `noncode-gate.mjs` | `.agents/scripts/noncode-gate.mjs` | `~/.gemini/config/plugins/ai-company/scripts/noncode-gate.mjs` | `"$env:USERPROFILE\.gemini\config\plugins\ai-company\scripts\noncode-gate.mjs"` |
+| `verify-task-gate.mjs` | `.agents/scripts/verify-task-gate.mjs` | `~/.gemini/config/plugins/ai-company/scripts/verify-task-gate.mjs` | `"$env:USERPROFILE\.gemini\config\plugins\ai-company\scripts\verify-task-gate.mjs"` |
+| `doall-playbook.md` | `.agents/workflows/doall-playbook.md` | `~/.gemini/config/plugins/ai-company/workflows/doall-playbook.md` | `"$env:USERPROFILE\.gemini\config\plugins\ai-company\workflows\doall-playbook.md"` |

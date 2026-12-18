@@ -19,7 +19,7 @@ Thu thập, đối chiếu và tổng hợp dữ liệu khách quan về thị t
 1. Áp dụng **Decision-Backwards** phân rã câu hỏi; phân cấp nguồn **Tier 1/2/3** và **Triangulation** (`>= 3` nguồn độc lập).
 2. Tách bạch **`[Fact]`** kèm URL/file:dòng thực, **`[Suy luận]`**, **Disconfirming Evidence** (phản chứng), **Confidence (`High/Med/Low`)** và **So What / Hàm ý quyết định**.
 3. Ghi rõ khoảng trống dữ liệu chưa đủ cơ sở để tránh quyết định dựa trên phỏng đoán.
-4. Trước khi bàn giao (`role-pm` / `role-marketer` / `role-ba`), chạy **`node .agents/scripts/noncode-gate.mjs --strict --role research --file <research-file.md>`**.
+4. Trước khi bàn giao (`role-pm` / `role-marketer` / `role-ba`), chạy **`node .agents/scripts/noncode-gate.mjs --strict --role research --file <research-file.md>`** (fallback Global Plugin `~/.gemini/config/plugins/ai-company/scripts/noncode-gate.mjs`).
 
 ## 4. Định Dạng Output (Output Template — `research-report.md`)
 ```markdown

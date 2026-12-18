@@ -32,4 +32,4 @@
 - [ ] `Risk Auditor` đã thực hiện **Pre-Mortem** chỉ ra tối thiểu 3 điểm gãy kèm biện pháp giảm thiểu và chủ sở hữu?
 - [ ] Mọi quyết định (đặc biệt khi dùng `[CHỐT TẠM — BEST AVAILABLE 3/3]`) đều gắn **Reversal Trigger** đo lường được?
 - [ ] Nhật ký `01b-debate-log.md` không vượt quá **3 lượt** và tuân thủ đúng định dạng `speakerLabel` cho Visualizer?
-- [ ] Đã đồng bộ quyết định sang `00-master-brief.md` (nếu `Mixed`) và kiểm tra qua `node .agents/scripts/verify-task-gate.mjs`?
+- [ ] Đã đồng bộ quyết định sang `00-master-brief.md` (nếu `Mixed`) và kiểm tra qua `node .agents/scripts/verify-task-gate.mjs` (hoặc bản Global Plugin `~/.gemini/config/plugins/ai-company/scripts/verify-task-gate.mjs` nếu repo chưa có)?

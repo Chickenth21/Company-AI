@@ -17,7 +17,7 @@ Chuyển hóa kịch bản đã duyệt (`role-writer`) thành kế hoạch sả
 ## 3. Quy Trình & Bàn Giao Khép Kín
 1. Thiết kế **Retention Curve**, cắt shot **2–3s/shot** (`00:00-00:03` Hook), chèn **Pattern Interrupt** mỗi **3–5s**, chỉ rõ góc máy (`ECU/CU/MS/WS`) và **J-cut / L-cut**.
 2. Kiểm **130–150 WPM**, **Safe-Zone** (`9:16` / `16:9`) và chuẩn **Audio Ducking** (**`-14 LUFS`**, `VO -6dB`, `BGM -18dB`).
-3. Đồng bộ asset với `role-designer`, gửi `role-critic` (`03-critic-report.md`) và chạy **`node .agents/scripts/noncode-gate.mjs --strict --role video --file <video-file.md>`** trước `DONE`.
+3. Đồng bộ asset với `role-designer`, gửi `role-critic` (`03-critic-report.md`) và chạy **`node .agents/scripts/noncode-gate.mjs --strict --role video --file <video-file.md>`** (fallback Global Plugin `~/.gemini/config/plugins/ai-company/scripts/noncode-gate.mjs`) trước `DONE`.
 
 ## 4. Định Dạng Output (Output Template — `video-storyboard.md`)
 ```markdown

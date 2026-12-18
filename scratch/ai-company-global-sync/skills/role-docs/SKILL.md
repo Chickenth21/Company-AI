@@ -19,7 +19,7 @@ Soạn thảo và đồng bộ hóa tài liệu kỹ thuật (`README.md`, hư�
 1. Phân loại tài liệu theo **Diátaxis** (**Tutorial / How-to / Reference / Explanation**) và thiết kế **2-Minute Quickstart** chạy được ngay.
 2. Thực hiện **Code-to-Doc Parity Audit**: đối chiếu trực tiếp tên file, hàm, CLI, endpoint trên mã nguồn thực tế (cấm chép từ trí nhớ).
 3. Bổ sung **Troubleshooting Matrix**, xóa broken link và sạch `TBD`/`TODO`.
-4. **Bàn giao QA:** Chuyển `role-reviewer` đối chiếu mã nguồn và chạy `node .agents/scripts/verify-task-gate.mjs` / `noncode-gate.mjs --strict` trước `DONE`.
+4. **Bàn giao QA:** Chuyển `role-reviewer` đối chiếu mã nguồn và chạy `node .agents/scripts/verify-task-gate.mjs` / `noncode-gate.mjs --strict` (fallback Global Plugin `~/.gemini/config/plugins/ai-company/scripts/`) trước `DONE`.
 
 ## 4. Định Dạng Output (Output Template)
 ```markdown

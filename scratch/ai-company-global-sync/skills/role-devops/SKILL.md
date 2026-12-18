@@ -18,7 +18,7 @@ Thiết kế, rà soát và chuẩn hóa kiến trúc hạ tầng, CI/CD pipelin
 1. Khảo sát read-only cấu hình hiện có (scripts, CI workflow, health endpoints, giới hạn tài nguyên).
 2. Chỉ thiết kế/sửa trong `Allowed Files`; áp dụng **Container Hardening** (**`non-root`**, resource limits, Liveness/Readiness probes) và chỉ mô tả tên biến nhạy cảm.
 3. Định nghĩa **SLI / SLO / Error Budget**, **Four Golden Signals** và kịch bản **Rollback (`RTO/RPO`)**.
-4. **Bàn giao QA:** Chuyển `role-reviewer` (Góc Bảo mật), `role-tester` (lệnh verify an toàn không build production) và **`node .agents/scripts/verify-task-gate.mjs`**.
+4. **Bàn giao QA:** Chuyển `role-reviewer` (Góc Bảo mật), `role-tester` (lệnh verify an toàn không build production) và **`node .agents/scripts/verify-task-gate.mjs`** (fallback Global Plugin `~/.gemini/config/plugins/ai-company/scripts/verify-task-gate.mjs`).
 
 ## 4. Định Dạng Output (Output Template — `devops-runbook.md`)
 ```markdown
