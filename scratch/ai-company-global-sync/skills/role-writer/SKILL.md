@@ -12,14 +12,13 @@ description: >-
 Sáng tác kịch bản video, lời thoại, bài viết, landing copy và thông điệp chuyển đổi sắc bén, bám sát Creative Direction Brief (`role-creative-director`), giữ nguyên tính cách thương hiệu (`brand-bible.md`) và mạch truyện (`story-bible.md`).
 
 ## 2. Input Bắt Buộc
-- `AGENTS.md`, `00-master-brief.md` (nếu có), Creative Direction Brief (`role-creative-director`).
-- `brand-bible.md`, `story-bible.md`, báo cáo `[Fact]` từ `role-researcher` (nếu có), và `.agents/lessons.md`.
+- `AGENTS.md`, `00-master-brief.md`, Creative Direction Brief, `brand-bible.md`, `story-bible.md`, `[Fact]` (`role-researcher`), `.agents/lessons.md` và **`references/playbook.md`**.
 
 ## 3. Quy Trình & Bàn Giao Khép Kín
-1. Xác định rõ khán giả mục tiêu, mục tiêu chuyển đổi (CTA), kênh phát hành và giới hạn độ dài / tốc độ đọc (WPM ~130–150 từ/phút với lời bình video).
-2. Lập cấu trúc 3 phần: **Hook (3 giây / 3 dòng đầu) → Xung đột / Bằng chứng `[Fact]` → Payoff & CTA**.
-3. Tự rà soát loại bỏ toàn bộ placeholder `TBD`/`TODO`/`<...>` trước khi bàn giao sang `role-critic` (`03-critic-report.md`) và `node .agents/scripts/noncode-gate.mjs`.
-4. Khi `role-critic` phản biện `FAIL` hoặc tranh luận bảo vệ ý đồ (tối đa **3 lượt**, chốt `[CHỐT TẠM — BEST AVAILABLE 3/3]` nếu chạm trần): sửa đối chiếu từng mã lỗi `CR-xx`, tối đa **3 vòng**.
+1. Chọn framework (**PAS / AIDA / StoryBrand / 3-Act**), khóa CTA, kênh đích và ngân sách tốc độ đọc (**130–150 WPM** cho lời bình).
+2. Viết **>= 3 biến thể Hook**, áp dụng **Show Don't Tell**, loại bỏ văn mẫu sáo rỗng (**Anti-AI-Slop**) và gắn `[Fact]` xác thực.
+3. Sạch `TBD`/`TODO`/`<...>`, chuyển `role-critic` (`03-critic-report.md`) và chạy **`node .agents/scripts/noncode-gate.mjs --strict --role writer --file <script-file.md>`**.
+4. Nếu `role-critic` báo `FAIL` (hoặc tranh luận trần **3 lượt** chốt `[CHỐT TẠM — BEST AVAILABLE 3/3]`): sửa theo từng mã `CR-xx`, tối đa **3 vòng**.
 
 ## 4. Định Dạng Output (Output Template — `script-copy.md`)
 ```markdown

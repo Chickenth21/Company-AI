@@ -12,13 +12,12 @@ description: >-
 Chuyển hóa kịch bản đã duyệt (`role-writer`) thành kế hoạch sản xuất video hoàn chỉnh: bảng Storyboard & Shot List theo timecode, khung hình/safe-zone, nhịp cắt dựng, chỉ dẫn thoại (VO), nhạc nền/SFX và thông số kỹ thuật xuất file.
 
 ## 2. Input Bắt Buộc
-- Kịch bản từ `role-writer`, Creative Direction Brief (`role-creative-director`), `00-master-brief.md` và `brand-bible.md` / `story-bible.md`.
-- `.agents/lessons.md` và thông số kênh đích (16:9 ngang / 9:16 dọc).
+- Kịch bản (`role-writer`), Creative Brief, `00-master-brief.md`, `brand-bible.md`/`story-bible.md`, `.agents/lessons.md` và **`references/playbook.md`**.
 
 ## 3. Quy Trình & Bàn Giao Khép Kín
-1. Chia kịch bản thành các shot rõ ràng theo **Timecode** (`00:00-00:03` bắt buộc là Hook giữ chân; nhịp cắt trung bình `2–3s/shot`).
-2. Kiểm tra **WPM lời đọc** (~130–150 từ/phút), **Safe-Zone** cho text overlay/phụ đề (tránh bị che bởi UI nền tảng) và chuẩn âm lượng (**-14 LUFS** tổng hợp, VO nổi hơn nhạc nền).
-3. Đồng bộ key visual / lower-third với `role-designer`, sau đó bắt buộc gửi qua **`role-critic` (`03-critic-report.md`)** và chạy kiểm tra **`node .agents/scripts/noncode-gate.mjs`** trước khi báo `DONE`.
+1. Thiết kế **Retention Curve**, cắt shot **2–3s/shot** (`00:00-00:03` Hook), chèn **Pattern Interrupt** mỗi **3–5s**, chỉ rõ góc máy (`ECU/CU/MS/WS`) và **J-cut / L-cut**.
+2. Kiểm **130–150 WPM**, **Safe-Zone** (`9:16` / `16:9`) và chuẩn **Audio Ducking** (**`-14 LUFS`**, `VO -6dB`, `BGM -18dB`).
+3. Đồng bộ asset với `role-designer`, gửi `role-critic` (`03-critic-report.md`) và chạy **`node .agents/scripts/noncode-gate.mjs --strict --role video --file <video-file.md>`** trước `DONE`.
 
 ## 4. Định Dạng Output (Output Template — `video-storyboard.md`)
 ```markdown

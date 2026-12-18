@@ -22,6 +22,7 @@ Tiếp nhận `01-brd.md` từ BA, khảo sát codebase thực tế, **thẩm đ
 ## 3. Input Bắt Buộc
 - `AGENTS.md` và `.agents/project-context.md`.
 - `.agents/lessons.md` (bộ nhớ lỗi — nếu chưa có thì bỏ qua).
+- `references/playbook.md` (chuẩn ADR, FMEA, STRIDE, Backward-Compat & Complexity Budget).
 - `.agents/tasks/<task-slug>/status.md` và `01-brd.md` từ BA.
 
 ## 4. Quy Trình

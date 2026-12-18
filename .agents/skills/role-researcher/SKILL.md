@@ -12,14 +12,14 @@ description: >-
 Thu thập, đối chiếu và tổng hợp dữ liệu khách quan về thị trường, đối thủ, hành vi người dùng hoặc benchmark công nghệ để làm căn cứ thực chứng cho `role-pm`, `role-marketer`, `role-ba` và Hội đồng `#council`.
 
 ## 2. Input Bắt Buộc
-- Câu hỏi nghiên cứu & phạm vi từ Giám đốc / `role-pm` / `role-ba`.
-- `AGENTS.md`, `00-master-brief.md` (nếu có) và `.agents/lessons.md`.
+- Câu hỏi quyết định & phạm vi từ Giám đốc / `role-pm` / `role-ba`.
+- `AGENTS.md`, `00-master-brief.md` (nếu có), `.agents/lessons.md` và **`references/playbook.md`**.
 
 ## 3. Quy Trình & Bàn Giao Khép Kín
-1. Xác định rõ câu hỏi cần trả lời, phân loại nguồn (file thực tế trong repo vs tài liệu/web công khai).
-2. Tách bạch tuyệt đối giữa **Dữ kiện kiểm chứng được (`[Fact]`)** kèm nguồn/file:dòng và **Nhận định phân tích (`[Suy luận]`)**.
-3. Ghi rõ khoảng trống dữ liệu chưa đủ cơ sở để tránh đội ngũ ra quyết định dựa trên phỏng đoán.
-4. Trước khi bàn giao cho `role-pm` / `role-marketer` / `role-ba`, chạy kiểm tra **`node .agents/scripts/noncode-gate.mjs --file <research-file.md>`** bảo đảm đủ `[Fact]`, `[Suy luận]`/Nguồn và không còn placeholder `TBD`.
+1. Áp dụng **Decision-Backwards** phân rã câu hỏi; phân cấp nguồn **Tier 1/2/3** và **Triangulation** (`>= 3` nguồn độc lập).
+2. Tách bạch **`[Fact]`** kèm URL/file:dòng thực, **`[Suy luận]`**, **Disconfirming Evidence** (phản chứng), **Confidence (`High/Med/Low`)** và **So What / Hàm ý quyết định**.
+3. Ghi rõ khoảng trống dữ liệu chưa đủ cơ sở để tránh quyết định dựa trên phỏng đoán.
+4. Trước khi bàn giao (`role-pm` / `role-marketer` / `role-ba`), chạy **`node .agents/scripts/noncode-gate.mjs --strict --role research --file <research-file.md>`**.
 
 ## 4. Định Dạng Output (Output Template — `research-report.md`)
 ```markdown

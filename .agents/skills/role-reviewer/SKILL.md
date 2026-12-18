@@ -16,6 +16,7 @@ Kiểm duyệt độc lập thay đổi thực tế **sau khi Hard Gate công c�
 ## 2. Input Bắt Buộc (Context Sạch)
 - `AGENTS.md` và `.agents/project-context.md`.
 - `.agents/lessons.md` (bộ nhớ lỗi — nếu chưa có thì bỏ qua).
+- `references/playbook.md` (3-Lens Deep Checklists: Mock Compat/contract, OWASP/TOCTOU, Remount/Complexity).
 - `.agents/tasks/<task-slug>/status.md`, `01-brd.md` (Scope & `AC-xx`), `02-tech-spec.md` (kèm `01c-council-synthesis.md` nếu Hội đồng đã chốt, tối đa 3 lượt / `[CHỐT TẠM — BEST AVAILABLE 3/3]`).
 - Thay đổi thực tế: `git status -u` + `git diff` + đọc trực tiếp file untracked mới tạo (hoặc đọc trực tiếp codebase nếu là **Review / Audit**).
 - **KHÔNG** đọc `02b-dev-handoff.md`, log suy nghĩ hay lời giải thích của Dev dưới bất kỳ hình thức nào.

@@ -8,7 +8,7 @@ description: >-
 
 # Kỹ Năng: Điều Tra Lỗi Có Hệ Thống (`systematic-debugging`)
 
-> **Luật cốt lõi:** Cấm đoán mò và sửa triệu chứng (`trial-and-error`). Không chạm vào mã nguồn để vá trước khi xác minh xong **nguyên nhân gốc rễ** qua 4 pha bên dưới.
+> **Luật cốt lõi:** Cấm đoán mò và sửa triệu chứng (`trial-and-error`). Đọc **`references/playbook.md`** (Competing Hypotheses `>= 3`, `git bisect`/Binary-Search, MRE & Blast Radius) và không chạm vào mã nguồn để vá trước khi xác minh xong **nguyên nhân gốc rễ** qua 4 pha bên dưới.
 
 ## 1. Quy Trình 4 Pha Bắt Buộc
 

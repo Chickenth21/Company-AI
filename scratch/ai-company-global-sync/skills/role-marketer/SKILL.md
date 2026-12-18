@@ -12,14 +12,13 @@ description: >-
 Xây dựng chiến lược tiếp cận thị trường (Go-To-Market), phễu chuyển đổi (Awareness → Consideration → Conversion → Retention), phân bổ kênh, góc thông điệp (Angle/Hook/CTA) và kế hoạch thử nghiệm tăng trưởng dựa trên dữ liệu `role-researcher` và KPI từ `role-pm`.
 
 ## 2. Input Bắt Buộc
-- `00-master-brief.md` / Product Brief (`role-pm`), Research Report (`role-researcher`), `brand-bible.md` (nếu có).
-- `AGENTS.md` và `.agents/lessons.md`.
+- `00-master-brief.md` (`role-pm`), Research (`role-researcher`), `brand-bible.md`, `AGENTS.md`, `.agents/lessons.md` và **`references/playbook.md`**.
 
 ## 3. Quy Trình & Bàn Giao Khép Kín
-1. Xác định đề xuất giá trị theo từng phân khúc và chọn kênh trọng tâm (tránh dàn trải khi ngân sách/nhân lực hạn chế).
-2. Thiết kế phễu chuyển đổi, lịch triển khai, **KPI** đo lường từng chặng (CTR, CAC, CVR, Retention) và **CTA** nhất quán.
+1. Khóa **ICP Messaging Matrix** (Pain → Proof → Value) và chọn kênh trọng tâm (tránh dàn trải).
+2. Thiết kế phễu **AARRR**, toán đơn vị (**`CAC`/`LTV`/`CVR`/`Payback`**), **KPI** định lượng, **CTA** nhất quán, **Experiment Card** (`ICE`, `MDE`, Kill/Scale) và bảng xử lý **Objection**.
 3. Đặt đầu bài nội dung cụ thể cho Khối Creative (`role-creative-director`, `role-writer`).
-4. **Cổng QA khép kín bắt buộc:** Mọi thông điệp/kế hoạch GTM phải chuyển qua **`role-critic` (`03-critic-report.md`)** kiểm tra tính nhất quán thông điệp + CTA và chạy **`node .agents/scripts/noncode-gate.mjs`** (bắt buộc đủ `KPI` & `CTA`, sạch `TBD`) trước khi bàn giao Giám đốc.
+4. **Cổng QA khép kín:** Chuyển qua **`role-critic` (`03-critic-report.md`)** và chạy **`node .agents/scripts/noncode-gate.mjs --strict --role marketing --file <marketing-file.md>`** trước khi báo Giám đốc.
 
 ## 4. Định Dạng Output (Output Template — `marketing-plan.md`)
 ```markdown

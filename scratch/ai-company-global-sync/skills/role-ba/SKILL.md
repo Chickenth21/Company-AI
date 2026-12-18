@@ -23,6 +23,7 @@ Tiếp nhận đề bài từ Giám đốc, **phản biện tính hợp lý nghi
 - `AGENTS.md` (nội quy & luồng điều phối).
 - `.agents/project-context.md` (bối cảnh dự án & Vùng Cấm).
 - `.agents/lessons.md` (bộ nhớ lỗi — nếu chưa có thì bỏ qua).
+- `references/playbook.md` (chuẩn phân tích MECE, State Transition, NFR & 7 trục biên).
 - Đề bài gốc từ Giám đốc (và phản biện từ Architect nếu đang ở lượt điều chỉnh nội bộ).
 
 ## 4. Quy Trình

@@ -15,6 +15,7 @@ Triển khai code sạch, chuẩn convention theo `02-tech-spec.md` (vòng đầ
 ## 2. Input Bắt Buộc (Context Sạch)
 - `AGENTS.md` và `.agents/project-context.md`.
 - `.agents/lessons.md` (bộ nhớ lỗi — nếu chưa có thì bỏ qua).
+- `references/playbook.md` (chuẩn Defensive Engineering: Trust Boundary, `Object.hasOwn`, `dispose()`, Minimal Diff & zero silent `catch`).
 - `.agents/tasks/<task-slug>/status.md`.
 - Full Flow: **chỉ** `01-brd.md` + `02-tech-spec.md` (bản chốt cuối, đã duyệt Gate 2 hoặc Auto-Run).
 - Vòng sửa lỗi (`Vòng >= 1`): đọc thêm `03-review-report.md` và/hoặc `04-test-report.md` của vòng hiện tại, cùng log Hard Gate nếu bị trả về từ Hard Gate.

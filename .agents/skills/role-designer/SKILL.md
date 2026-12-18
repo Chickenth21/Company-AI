@@ -12,15 +12,13 @@ description: >-
 Thiết kế bố cục thị giác, hệ thống phân cấp thông tin (visual hierarchy), bảng màu, typography và đặc tả UI/asset (wireframe, UI spec, poster, thumbnail, lower-third) bảo đảm độ tương phản, dễ đọc và thống nhất thương hiệu.
 
 ## 2. Input Bắt Buộc
-- Creative Direction Brief (`role-creative-director`), `brand-bible.md` (hoặc `tokens.css` / design system hiện có nếu là sản phẩm phần mềm).
-- `00-master-brief.md` / `01-brd.md` và `.agents/lessons.md`.
+- Creative Direction Brief, `brand-bible.md` (hoặc `tokens.css`), `00-master-brief.md`/`01-brd.md`, `.agents/lessons.md` và **`references/playbook.md`**.
 
 ## 3. Quy Trình & Bàn Giao Khép Kín
-1. Phân tách rõ 2 chế độ:
-   - **UI Product Spec:** Mô tả đầy đủ 4 trạng thái (`Default`, `Loading`, `Empty`, `Error`), responsive breakpoint, keyboard/focus và tuân thủ Vùng Cấm (`tokens.css` giữ nguyên trừ khi Gate 2 duyệt).
-   - **Marketing / Visual Asset:** Xác định focal point, tỷ lệ khung hình, safe-zone text và độ tương phản màu đạt tối thiểu **WCAG AA (4.5:1)**.
-2. Nếu thuộc dự án code → chuyển đặc tả sang `role-architect` / `role-dev`; nếu thuộc sản phẩm Creative → chuyển qua `role-critic` (`03-critic-report.md`) và `node .agents/scripts/noncode-gate.mjs`.
-3. Sửa phản hồi của `role-critic` / `role-reviewer` trong giới hạn **3 vòng kiểm định** (chạm `3/3` → `ESCALATED`).
+1. Phân tách rõ 2 chế độ (áp dụng **8pt Grid**, **Hick/Fitts** và **WCAG AA `4.5:1`**):
+   - **UI Product Spec:** Đủ 8 trạng thái (`Default`, `Hover`, `Focus-Visible`, `Active`, `Disabled`, `Loading`, `Empty`, `Error`), responsive, `reduced-motion` và giữ Vùng Cấm (`tokens.css`).
+   - **Marketing / Visual Asset:** Khóa Focal Point, kích thước/tỷ lệ, Safe-Zone và tương phản `>= 4.5:1`.
+2. Dự án code → chuyển `role-architect` / `role-dev`; sản phẩm Creative → chuyển `role-critic` + **`node .agents/scripts/noncode-gate.mjs --strict --role design --file <design-file.md>`** (tối đa **3 vòng**, chạm `3/3` → `ESCALATED`).
 
 ## 4. Định Dạng Output (Output Template — `design-spec.md`)
 ```markdown

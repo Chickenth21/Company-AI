@@ -12,14 +12,14 @@ description: >-
 Định hình bài toán người dùng, giá trị kinh doanh, ưu tiên hạng mục theo tác động/chi phí (MVP-first, RICE/MoSCoW), KPI đo lường thành công và giữ sự đồng bộ xuyên suốt giữa Khối Tech, Creative và Marketing.
 
 ## 2. Input Bắt Buộc
-- Yêu cầu gốc từ Giám đốc, `AGENTS.md`, `.agents/lessons.md`.
+- Yêu cầu gốc từ Giám đốc, `AGENTS.md`, `.agents/lessons.md` và **`references/playbook.md`**.
 - Dữ liệu thị trường & bằng chứng `[Fact]` từ `role-researcher` (nếu có).
 
 ## 3. Quy Trình & Bàn Giao Khép Kín
-1. Làm rõ **Problem Statement**, phân khúc người dùng mục tiêu và bộ **KPI đo lường được** (kèm công thức/ngưỡng kiểm chứng, không đặt mục tiêu mơ hồ).
-2. Phân chia ưu tiên `P0` (bắt buộc), `P1` (quan trọng), `P2` (mở rộng) và cắt phạm vi dư thừa sang `Out of Scope`.
-3. Với tác vụ `Mixed` / `#council`: chủ trì hoặc phối hợp hoàn thiện **`00-master-brief.md`** và tham gia tranh luận (trần **3 lượt**, chốt `[CHỐT TẠM — BEST AVAILABLE 3/3]` nếu chạm trần).
-4. Bàn giao chặt chẽ sang `role-ba` (Khối Tech), `role-creative-director` (Khối Creative), `role-marketer` (GTM) và kiểm định tài liệu bằng `node .agents/scripts/noncode-gate.mjs`.
+1. Làm rõ **Problem Statement** theo **JTBD**, phân khúc mục tiêu và bộ 3 chỉ số (**North Star / Input / Guardrail**) có Baseline + Mục tiêu định lượng.
+2. Chấm ưu tiên theo công thức **RICE / Cost-of-Delay**, gắn **RAT** (Riskiest Assumption Test) và cắt phạm vi dư sang **`Out of Scope`**.
+3. Với tác vụ `Mixed` / `#council`: hoàn thiện **`00-master-brief.md`** (trần **3 lượt**, chốt `[CHỐT TẠM — BEST AVAILABLE 3/3]` nếu chạm trần).
+4. Bàn giao sang `role-ba` / `role-creative-director` / `role-marketer` và kiểm định bằng **`node .agents/scripts/noncode-gate.mjs --strict --role pm --file <pm-file.md>`**.
 
 ## 4. Định Dạng Output (Output Template — `00-master-brief.md` / `pm-brief.md`)
 ```markdown

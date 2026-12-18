@@ -17,3 +17,4 @@ date	slug	department	flow	loops	fpy	outcome	notes
 2026-12-18	2026-12-18-v2-audit-and-evolution	Mixed	Review / Audit	1	1	DONE	Kiểm toán toàn diện v1->v2 và chốt lộ trình v3 (P0/P1/P2)
 2026-12-18	2026-12-18-v3-all-in-upgrade-and-ui	Mixed	Full Flow (Đa Phương Án)	2	0	DONE	Nâng cấp Công Ty AI v3 (P0+P1+P2) và giao diện Command-Center 17 nhân sự
 2026-12-18	2026-12-18-3d-campus-redesign-full-roles	Mixed	Full Flow (Đa Phương Án)	2	0	DONE	Tái thiết kế mô hình 3D Campus (8 phòng / 18 vị trí / Diorama procedural)
+2026-12-18	2026-12-18-agent-competency-audit-and-upgrade	Mixed	Full Flow (Đa Phương Án)	2	0	DONE	Kiểm toán 17/17 agent & nâng cấp 2-Tier Playbook + noncode-gate --strict

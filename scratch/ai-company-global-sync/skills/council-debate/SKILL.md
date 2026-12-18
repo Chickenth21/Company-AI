@@ -21,7 +21,7 @@ description: >-
 - **Đại diện Khối (khi `Mixed`):** `PM`, `Creative Director`, `BA`, `Marketer`, `DevOps` (tham gia với nhãn rõ ràng để Visualizer hiển thị chính xác `speakerLabel`).
 
 ## 3. Quy Trình 4 Pha (Trần Cứng Tối Đa 3 Lượt)
-Ghi nhật ký tranh luận từng lượt vào `01b-debate-log.md` (theo chuẩn `- **[<Vai trò>]** \`<Loại>\`: ...`, tránh dùng ngoặc chú thích dài hoặc dấu `:` trong tiêu đề nhãn):
+Trước khi mở phiên, tham chiếu **`references/playbook.md`** để áp dụng **Steelman-First**, **Weighted Decision Matrix**, **Pre-Mortem** và **Reversal Trigger**. Ghi nhật ký tranh luận từng lượt vào `01b-debate-log.md` (theo chuẩn `- **[<Vai trò>]** \`<Loại>\`: ...`, tránh dùng ngoặc chú thích dài hoặc dấu `:` trong tiêu đề nhãn):
 
 1. **Lượt 1 — Diverge (Mở rộng phương án):**
    - `Góc A` và `Góc B` trình bày phương án độc lập không đọc bài của nhau (phạm vi, chi phí, lợi ích, rủi ro).

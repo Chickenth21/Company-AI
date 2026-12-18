@@ -13,13 +13,13 @@ Soạn thảo và đồng bộ hóa tài liệu kỹ thuật (`README.md`, hư�
 
 ## 2. Input Bắt Buộc
 - `AGENTS.md`, `.agents/project-context.md`, `01-brd.md`, `02-tech-spec.md` (chỉ sửa trong `Allowed Files`).
-- `git diff` / nội dung file thực tế và `.agents/lessons.md`.
+- `git diff` / nội dung file thực tế, `.agents/lessons.md` và **`references/playbook.md`**.
 
 ## 3. Quy Trình & Bàn Giao Khép Kín
-1. Đối chiếu trực tiếp từng tên file, tên hàm, CLI command, API endpoint và biến môi trường trên file thực tế trước khi viết (tuyệt đối không chép từ trí nhớ).
-2. Tổ chức tài liệu rõ ràng theo hành trình người đọc: **Tổng quan → Khởi động nhanh → Chi tiết API/CLI → Xử lý sự cố**.
-3. Kiểm tra không còn broken link nội bộ, không lệnh sai cú pháp và không chứa placeholder `TBD`/`TODO`.
-4. **Bàn giao QA:** Chuyển qua `role-reviewer` kiểm tra đối chiếu mã nguồn (và `node .agents/scripts/verify-task-gate.mjs` / `noncode-gate.mjs` tùy loại tài liệu) trước khi chốt `DONE`.
+1. Phân loại tài liệu theo **Diátaxis** (**Tutorial / How-to / Reference / Explanation**) và thiết kế **2-Minute Quickstart** chạy được ngay.
+2. Thực hiện **Code-to-Doc Parity Audit**: đối chiếu trực tiếp tên file, hàm, CLI, endpoint trên mã nguồn thực tế (cấm chép từ trí nhớ).
+3. Bổ sung **Troubleshooting Matrix**, xóa broken link và sạch `TBD`/`TODO`.
+4. **Bàn giao QA:** Chuyển `role-reviewer` đối chiếu mã nguồn và chạy `node .agents/scripts/verify-task-gate.mjs` / `noncode-gate.mjs --strict` trước `DONE`.
 
 ## 4. Định Dạng Output (Output Template)
 ```markdown

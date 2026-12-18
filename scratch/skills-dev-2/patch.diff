@@ -1,0 +1,1409 @@
+diff --git a/.agents/scripts/noncode-gate.mjs b/.agents/scripts/noncode-gate.mjs
+index b91d7f4..36d230b 100644
+--- a/.agents/scripts/noncode-gate.mjs
++++ b/.agents/scripts/noncode-gate.mjs
+@@ -2,63 +2,220 @@
+ import fs from 'node:fs';
+ import path from 'node:path';
+ import process from 'node:process';
++import { fileURLToPath } from 'node:url';
++
++export const VALID_ROLES = ['research', 'marketing', 'pm', 'design', 'video', 'writer'];
++
++export const SYSTEM_WORKFLOW_FILES = new Set([
++  'status.md',
++  '00-master-brief.md',
++  '01-brd.md',
++  '01b-debate-log.md',
++  '01c-council-synthesis.md',
++  '02-tech-spec.md',
++  '02b-dev-handoff.md',
++  '03-review-report.md',
++  '03-critic-report.md',
++  '04-test-report.md',
++  '05-escalation-report.md',
++]);
++
++const PLACEHOLDER_CELL_RE = /^(?:tbd|todo|fixme|n\/a|na|none|null|[-–—.\s]+)$/i;
++
++const AI_SLOP_PHRASES = [
++  /trong bối cảnh hiện đại/i,
++  /không thể phủ nhận/i,
++  /giải pháp toàn diện/i,
++  /tuyệt vời và hữu ích/i,
++  /một cách hiệu quả/i,
++  /chìa khóa thành công/i,
++  /kỷ nguyên số/i,
++  /đột phá vượt bậc/i,
++  /trên toàn quốc/i,
++  /mọi người dùng hiện nay/i,
++  /mang lại giá trị vượt trội/i,
++];
+ 
+ function parseArgs(argv) {
+-  const args = { task: '', file: '', critic: '' };
++  const args = {
++    task: '',
++    file: '',
++    critic: '',
++    strict: false,
++    role: '',
++    roleProvided: false,
++  };
+   for (let i = 0; i < argv.length; i += 1) {
+     const token = argv[i];
+-    if (token === '--task' && i + 1 < argv.length) {
++    if (token === '--task' && i + 1 < argv.length && !argv[i + 1].startsWith('--')) {
+       args.task = argv[++i];
+-    } else if (token === '--file' && i + 1 < argv.length) {
++    } else if (token === '--file' && i + 1 < argv.length && !argv[i + 1].startsWith('--')) {
+       args.file = argv[++i];
+-    } else if (token === '--critic' && i + 1 < argv.length) {
++    } else if (token === '--critic' && i + 1 < argv.length && !argv[i + 1].startsWith('--')) {
+       args.critic = argv[++i];
++    } else if (token === '--strict') {
++      args.strict = true;
++    } else if (token === '--role') {
++      args.roleProvided = true;
++      if (i + 1 < argv.length && !argv[i + 1].startsWith('--')) {
++        args.role = argv[++i].trim().toLowerCase();
++      } else {
++        args.role = '';
++      }
+     }
+   }
+   return args;
+ }
+ 
+-function stripNonProse(markdown) {
+-  return markdown
+-    .replace(/```[\s\S]*?```/g, '')
+-    .replace(/<!--[\s\S]*?-->/g, '');
+-}
++export function stripNonProse(markdown) {
++  const lines = String(markdown ?? '').replace(/\r\n/g, '\n').split('\n');
++  const kept = [];
++  let inFence = false;
++  let fenceChar = '';
++  let fenceLen = 0;
+ 
+-function checkDeliverableFile(filePath, errors, checks) {
+-  if (!fs.existsSync(filePath)) {
+-    errors.push(`Không tìm thấy file: ${filePath}`);
+-    return;
++  for (const line of lines) {
++    if (!inFence) {
++      const openMatch = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
++      if (openMatch) {
++        const marker = openMatch[1];
++        const info = openMatch[2] ?? '';
++        // CommonMark: backtick fence info string cannot contain backticks
++        if (marker[0] === '~' || !info.includes('`')) {
++          inFence = true;
++          fenceChar = marker[0];
++          fenceLen = marker.length;
++          continue;
++        }
++      }
++      kept.push(line);
++    } else {
++      const closeMatch = line.match(/^\s*(`{3,}|~{3,})\s*$/);
++      if (
++        closeMatch &&
++        closeMatch[1][0] === fenceChar &&
++        closeMatch[1].length >= fenceLen
++      ) {
++        inFence = false;
++        fenceChar = '';
++        fenceLen = 0;
++      }
++    }
+   }
+-  const raw = fs.readFileSync(filePath, 'utf8');
+-  if (!raw.trim()) {
+-    errors.push(`File rỗng: ${filePath}`);
+-    return;
++
++  return kept.join('\n').replace(/<!--[\s\S]*?-->/g, '');
++}
++
++export function extractMeaningfulTables(prose) {
++  const lines = String(prose ?? '').replace(/\r\n/g, '\n').split('\n');
++  const rows = [];
++  let seenSeparator = false;
++
++  for (const rawLine of lines) {
++    const line = rawLine.trim();
++    if (!line.startsWith('|')) {
++      seenSeparator = false;
++      continue;
++    }
++    if (/^\|[\s|:-]+\|$/.test(line)) {
++      seenSeparator = true;
++      continue;
++    }
++    if (!seenSeparator) {
++      continue;
++    }
++
++    const rawCells = line
++      .replace(/^\|/, '')
++      .replace(/\|$/, '')
++      .split('|');
++
++    const meaningfulCells = [];
++    for (const rawCell of rawCells) {
++      const cleaned = rawCell.replace(/[`*_~]/g, '').trim();
++      if (!cleaned) continue;
++      if (PLACEHOLDER_CELL_RE.test(cleaned)) continue;
++      if (!/[\p{L}\p{N}]/u.test(cleaned)) continue;
++      meaningfulCells.push(cleaned);
++    }
++
++    if (meaningfulCells.length >= 2) {
++      rows.push(meaningfulCells);
++    }
+   }
+ 
+-  const prose = stripNonProse(raw);
+-  if (!/^\s*#{1,6}\s+\S/m.test(prose)) {
+-    errors.push(`${path.basename(filePath)} thiếu heading Markdown (#)`);
++  return rows;
++}
++
++export function extractRealCitations(prose) {
++  const text = String(prose ?? '');
++  const citations = [];
++
++  const linkRegex = /\[[^\]]+\]\((https?:\/\/[^\s)]+|[^)\s]+\.[a-z0-9]{1,8}(?:#[^\s)]+)?)\)/gi;
++  for (const m of text.matchAll(linkRegex)) {
++    citations.push(m[1].trim());
+   }
+ 
+-  if (/\b(?:TBD|TODO|FIXME)\b/.test(prose)) {
+-    errors.push(`${path.basename(filePath)} còn placeholder TBD/TODO/FIXME`);
++  const bareUrlRegex = /(?:^|[\s(])(https?:\/\/[^\s)>]+)/gi;
++  for (const m of text.matchAll(bareUrlRegex)) {
++    const url = m[1].trim();
++    if (!citations.includes(url)) {
++      citations.push(url);
++    }
+   }
+ 
+-  const anglePlaceholders = Array.from(prose.matchAll(/<([^>\n]{2,60})>/g))
+-    .map((m) => m[1].trim())
+-    .filter(
+-      (inner) =>
+-        !/^(?:https?:\/\/|mailto:|br\s*\/?|hr\s*\/?|\/?(?:details|summary|code|kbd|sup|sub|small|strong|em|a|span)\b)/i.test(
+-          inner
+-        )
+-    );
+-  if (anglePlaceholders.length > 0) {
+-    errors.push(
+-      `${path.basename(filePath)} còn placeholder chưa điền: <${anglePlaceholders[0]}>`
+-    );
++  const sourceRegex = /(?:Nguồn|Source)\s*:\s*([^\n|)]+)/gi;
++  for (const m of text.matchAll(sourceRegex)) {
++    const cleaned = m[1].replace(/[`*_<>[\]]/g, '').trim();
++    if (
++      cleaned.length >= 4 &&
++      !PLACEHOLDER_CELL_RE.test(cleaned) &&
++      /[\p{L}\p{N}]{2,}/u.test(cleaned)
++    ) {
++      citations.push(cleaned);
++    }
+   }
+ 
+-  const base = path.basename(filePath).toLowerCase();
++  return citations;
++}
++
++function matchRolePattern(text) {
++  if (!text) return '';
++  if (/(?:research|nghiên\s*cứu)/i.test(text)) return 'research';
++  if (/(?:marketing|gtm|chiến\s*dịch|growth)/i.test(text)) return 'marketing';
++  if (/(?:^|[-_\s/])pm(?:[-_.\s]|$)|\bprd\b|product[-_\s]?brief/i.test(text)) return 'pm';
++  if (/(?:design|ui[-_\s]?spec|wireframe|visual[-_\s]?asset|thiết\s*kế)/i.test(text)) return 'design';
++  // Video MUST be checked before writer because "video-kich-ban.md" / "# Kịch bản Video"
++  if (/(?:video|storyboard|shot[-_\s]?list)/i.test(text)) return 'video';
++  if (/(?:writer|copy|article|script|kịch\s*bản|bài\s*viết)/i.test(text)) return 'writer';
++  return '';
++}
++
++export function inferRole(filePath, prose) {
++  const base = path.basename(String(filePath ?? '')).toLowerCase();
++  const byName = matchRolePattern(base);
++  if (byName) return byName;
++
++  const h1 = String(prose ?? '').match(/^\s*#\s+(.+)$/m)?.[1]?.toLowerCase() ?? '';
++  return matchRolePattern(h1);
++}
++
++function countProseWords(prose) {
++  const noSeparators = String(prose ?? '')
++    .split('\n')
++    .filter((line) => !/^\s*\|[\s|:-]+\|\s*$/.test(line))
++    .join('\n');
++  const tokens = noSeparators
++    .replace(/https?:\/\/\S+/g, ' link ')
++    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
++    .trim()
++    .split(/\s+/)
++    .filter((w) => w.length > 0);
++  return tokens.length;
++}
++
++function checkLegacyRoleHints(baseLabel, prose, filePath, errors) {
++  const base = path.basename(String(filePath ?? '')).toLowerCase();
+   const h1 = prose.match(/^\s*#\s+(.+)$/m)?.[1]?.toLowerCase() ?? '';
+   const combinedHint = `${base} ${h1}`;
+ 
+@@ -66,13 +223,13 @@ function checkDeliverableFile(filePath, errors, checks) {
+     const hasFact = /\[Fact\]/i.test(prose);
+     const hasInferenceOrSource = /\[Suy luận\]|Nguồn/i.test(prose);
+     if (!hasFact || !hasInferenceOrSource) {
+-      errors.push(`${path.basename(filePath)} (Research) thiếu nhãn [Fact] hoặc [Suy luận]/Nguồn`);
++      errors.push(`${baseLabel} (Research) thiếu nhãn [Fact] hoặc [Suy luận]/Nguồn`);
+     }
+   }
+ 
+   if (/(?:marketing|gtm|chiến\s*dịch)/i.test(combinedHint)) {
+     if (!/\bKPI\b/i.test(prose) || !/\bCTA\b/i.test(prose)) {
+-      errors.push(`${path.basename(filePath)} (Marketing) thiếu KPI hoặc CTA`);
++      errors.push(`${baseLabel} (Marketing) thiếu KPI hoặc CTA`);
+     }
+   }
+ 
+@@ -82,32 +239,337 @@ function checkDeliverableFile(filePath, errors, checks) {
+       /\bShot\b/i.test(prose) ||
+       /^\s*\|.+\|/m.test(prose);
+     if (!hasVideoCue) {
+-      errors.push(`${path.basename(filePath)} (Video) thiếu Timecode/Shot hoặc bảng cảnh`);
++      errors.push(`${baseLabel} (Video) thiếu Timecode/Shot hoặc bảng cảnh`);
++    }
++  }
++}
++
++function checkStrictRoleRules(baseLabel, role, prose, errors) {
++  const meaningfulRows = extractMeaningfulTables(prose);
++
++  switch (role) {
++    case 'research': {
++      const facts = prose.match(/\[Fact\]/gi) ?? [];
++      const citations = extractRealCitations(prose);
++      const inferences = prose.match(/\[Suy luận\]/gi) ?? [];
++      const hasDepth =
++        /(?:disconfirm|phản chứng|rủi ro|Confidence|Tier\s*[123])/i.test(prose) ||
++        meaningfulRows.length >= 2;
++      const hasImplication = /(?:Khoảng trống|So What|Hàm ý)/i.test(prose);
++
++      if (facts.length < 2) {
++        errors.push(`${baseLabel} [strict:research] cần >= 2 nhãn [Fact] (hiện có ${facts.length})`);
++      }
++      if (citations.length < 2) {
++        errors.push(
++          `${baseLabel} [strict:research] cần >= 2 citation/nguồn thật (hiện có ${citations.length})`
++        );
++      }
++      if (inferences.length < 1) {
++        errors.push(`${baseLabel} [strict:research] thiếu nhãn [Suy luận]`);
++      }
++      if (!hasDepth) {
++        errors.push(
++          `${baseLabel} [strict:research] thiếu bằng chứng phản chứng/Confidence/Tier 1-3 hoặc bảng so sánh >= 2 hàng`
++        );
++      }
++      if (!hasImplication) {
++        errors.push(`${baseLabel} [strict:research] thiếu mục Khoảng trống dữ liệu hoặc So What / Hàm ý`);
++      }
++      break;
++    }
++
++    case 'marketing': {
++      const hasQuantifiedKpi = /\bKPI\b/i.test(prose) && /\d/.test(prose);
++      const hasCta = /\bCTA\b/i.test(prose);
++      const metricTokens = ['CAC', 'LTV', 'CVR', 'CTR', 'ROAS', 'Payback', 'AARRR'].filter((m) =>
++        new RegExp(`\\b${m}\\b`, 'i').test(prose)
++      );
++      const hasExperiment = /(?:A\/B|giả thuyết|\bMDE\b|\bICE\b|\bkill\b|\bscale\b)/i.test(prose);
++
++      if (!hasQuantifiedKpi) {
++        errors.push(`${baseLabel} [strict:marketing] thiếu KPI kèm con số định lượng`);
++      }
++      if (!hasCta) {
++        errors.push(`${baseLabel} [strict:marketing] thiếu CTA`);
++      }
++      if (metricTokens.length < 2) {
++        errors.push(
++          `${baseLabel} [strict:marketing] cần >= 2 chỉ số phễu/kinh tế (CAC/LTV/CVR/CTR/ROAS/Payback/AARRR)`
++        );
++      }
++      if (!hasExperiment) {
++        errors.push(
++          `${baseLabel} [strict:marketing] thiếu giả thuyết thử nghiệm (A/B, MDE, ICE, kill/scale)`
++        );
++      }
++      if (meaningfulRows.length < 2) {
++        errors.push(
++          `${baseLabel} [strict:marketing] cần bảng funnel/kênh >= 2 hàng dữ liệu thực`
++        );
++      }
++      break;
++    }
++
++    case 'pm': {
++      const hasProblem = /(?:Problem|JTBD|Jobs-To-Be-Done|Vấn đề)/i.test(prose);
++      const hasPriority = /(?:\bRICE\b|MoSCoW|\bP0\b|Cost[- ]of[- ]Delay)/i.test(prose);
++      const hasOutOfScope = /(?:Out of Scope|Ngoài phạm vi)/i.test(prose);
++      const hasQuantifiedGuardrail =
++        /(?:Baseline|Mục tiêu|Guardrail|North Star)/i.test(prose) && /\d/.test(prose);
++
++      if (!hasProblem) {
++        errors.push(`${baseLabel} [strict:pm] thiếu Problem Statement hoặc JTBD`);
++      }
++      if (!hasPriority) {
++        errors.push(`${baseLabel} [strict:pm] thiếu phân loại ưu tiên (RICE/MoSCoW/P0/Cost-of-Delay)`);
++      }
++      if (!hasOutOfScope) {
++        errors.push(`${baseLabel} [strict:pm] thiếu mục Out of Scope / Ngoài phạm vi`);
++      }
++      if (!hasQuantifiedGuardrail) {
++        errors.push(
++          `${baseLabel} [strict:pm] thiếu chỉ số định lượng (Baseline/Mục tiêu/Guardrail/North Star kèm số)`
++        );
++      }
++      break;
++    }
++
++    case 'design': {
++      const hasLayout = /(?:Focal Point|Layout|Hierarchy|Phân cấp|8pt|Grid|Breakpoint)/i.test(prose);
++      const hasContrast = /(?:WCAG|4\.5:1|Contrast|tương phản)/i.test(prose);
++      const uiStates = [
++        'Default',
++        'Hover',
++        'Focus-Visible',
++        'Focus',
++        'Disabled',
++        'Loading',
++        'Empty',
++        'Error',
++      ].filter((s) => new RegExp(`\\b${s}\\b`, 'i').test(prose));
++      const hasSafeZoneAndSize =
++        /Safe-Zone/i.test(prose) && /(?:\d+:\d+|\d+\s*px)/i.test(prose);
++
++      if (!hasLayout) {
++        errors.push(`${baseLabel} [strict:design] thiếu đặc tả Layout/Hierarchy/8pt Grid/Breakpoint`);
++      }
++      if (!hasContrast) {
++        errors.push(`${baseLabel} [strict:design] thiếu kiểm tra tương phản WCAG AA (4.5:1)`);
++      }
++      if (uiStates.length < 3 && !hasSafeZoneAndSize) {
++        errors.push(
++          `${baseLabel} [strict:design] cần >= 3 trạng thái UI (Default/Hover/Focus-Visible/Disabled/Loading/Empty/Error) hoặc Safe-Zone kèm kích thước`
++        );
++      }
++      break;
++    }
++
++    case 'video': {
++      const timestamps = prose.match(/\b\d{1,2}:\d{2}\b/g) ?? [];
++      const hasShotCue =
++        /(?:\bShot\b|\bECU\b|\bCU\b|\bMS\b|\bWS\b|Cận cảnh|Trung cảnh|Toàn cảnh)/i.test(prose);
++      const hasAudioCue =
++        /(?:\bLUFS\b|\bdB\b|\bWPM\b|\bVO\b|\bSFX\b|Pattern Interrupt)/i.test(prose);
++      const hasSafeZone = /(?:Safe-Zone|9:16|16:9)/i.test(prose);
++
++      if (meaningfulRows.length < 2) {
++        errors.push(`${baseLabel} [strict:video] cần bảng Shot List >= 2 hàng dữ liệu thực`);
++      }
++      if (timestamps.length < 2) {
++        errors.push(`${baseLabel} [strict:video] cần >= 2 timestamp dạng MM:SS`);
++      }
++      if (!hasShotCue) {
++        errors.push(`${baseLabel} [strict:video] thiếu góc máy (Shot/ECU/CU/MS/WS)`);
++      }
++      if (!hasAudioCue) {
++        errors.push(`${baseLabel} [strict:video] thiếu thông số âm thanh/nhịp (LUFS/dB/WPM/VO/SFX/Pattern Interrupt)`);
++      }
++      if (!hasSafeZone) {
++        errors.push(`${baseLabel} [strict:video] thiếu Safe-Zone hoặc tỷ lệ khung hình 9:16 / 16:9`);
++      }
++      break;
++    }
++
++    case 'writer': {
++      const hasHook = /\bHook\b/i.test(prose);
++      const hasCta = /(?:\bCTA\b|Payoff)/i.test(prose);
++      const hasPacing = /(?:\bWPM\b|từ\/phút|\d+\s*(?:giây|phút|từ))/i.test(prose);
++      const hookCount = (prose.match(/\bHook\b/gi) ?? []).length;
++      const hasFrameworkOrVariants =
++        /(?:\bPAS\b|\bAIDA\b|\bBAB\b|StoryBrand|3-Act|biến thể Hook|Hook Variants)/i.test(prose) ||
++        hookCount >= 2 ||
++        meaningfulRows.length >= 2;
++      const slopHits = AI_SLOP_PHRASES.filter((re) => re.test(prose));
++
++      if (!hasHook) {
++        errors.push(`${baseLabel} [strict:writer] thiếu Hook`);
++      }
++      if (!hasCta) {
++        errors.push(`${baseLabel} [strict:writer] thiếu CTA hoặc Payoff`);
++      }
++      if (!hasPacing) {
++        errors.push(`${baseLabel} [strict:writer] thiếu định lượng nhịp/thời lượng (WPM/giây/từ)`);
++      }
++      if (!hasFrameworkOrVariants) {
++        errors.push(
++          `${baseLabel} [strict:writer] thiếu framework (PAS/AIDA/BAB/StoryBrand/3-Act) hoặc biến thể Hook`
++        );
++      }
++      if (slopHits.length >= 2) {
++        errors.push(`${baseLabel} [strict:writer] dính >= 2 cụm văn mẫu AI-Slop`);
++      }
++      break;
++    }
++
++    default:
++      break;
++  }
++}
++
++export function evaluateDeliverable(raw, options = {}) {
++  const filePath = options.filePath ?? '';
++  const strict = Boolean(options.strict);
++  const explicitRole = options.role !== undefined ? String(options.role).trim().toLowerCase() : '';
++  const baseLabel = filePath ? path.basename(filePath) : '<deliverable>';
++  const errors = [];
++  const checks = [];
++
++  if (options.role !== undefined && !VALID_ROLES.includes(explicitRole)) {
++    errors.push(
++      `Role không hợp lệ "${options.role}". Danh sách hợp lệ: ${VALID_ROLES.join(', ')}`
++    );
++    return {
++      ok: false,
++      passed: false,
++      valid: false,
++      role: explicitRole,
++      errors,
++      checks,
++    };
++  }
++
++  if (!String(raw ?? '').trim()) {
++    errors.push(`File rỗng: ${filePath || baseLabel}`);
++    return {
++      ok: false,
++      passed: false,
++      valid: false,
++      role: explicitRole,
++      errors,
++      checks,
++    };
++  }
++
++  const prose = stripNonProse(raw);
++  if (!/^\s*#{1,6}\s+\S/m.test(prose)) {
++    errors.push(`${baseLabel} thiếu heading Markdown (#)`);
++  }
++
++  if (/\b(?:TBD|TODO|FIXME)\b/.test(prose)) {
++    errors.push(`${baseLabel} còn placeholder TBD/TODO/FIXME`);
++  }
++
++  const anglePlaceholders = Array.from(prose.matchAll(/<([^>\n]{2,60})>/g))
++    .map((m) => m[1].trim())
++    .filter(
++      (inner) =>
++        !/^(?:https?:\/\/|mailto:|br\s*\/?|hr\s*\/?|\/?(?:details|summary|code|kbd|sup|sub|small|strong|em|a|span)\b)/i.test(
++          inner
++        )
++    );
++  if (anglePlaceholders.length > 0) {
++    errors.push(`${baseLabel} còn placeholder chưa điền: <${anglePlaceholders[0]}>`);
++  }
++
++  const effectiveRole = explicitRole || inferRole(filePath, prose);
++
++  if (!strict && !explicitRole) {
++    checkLegacyRoleHints(baseLabel, prose, filePath, errors);
++  } else {
++    if (strict) {
++      const words = countProseWords(prose);
++      if (words < 60) {
++        errors.push(`${baseLabel} [strict] quá mỏng (${words} từ < 60 từ prose thực chất)`);
++      }
++      if (/^\s*\|.+\|/m.test(prose) && extractMeaningfulTables(prose).length < 1) {
++        errors.push(`${baseLabel} [strict] chỉ có bảng rỗng hoặc toàn placeholder`);
++      }
++    }
++
++    if (effectiveRole && VALID_ROLES.includes(effectiveRole)) {
++      checkStrictRoleRules(baseLabel, effectiveRole, prose, errors);
+     }
+   }
+ 
+-  checks.push(`Deliverable OK: ${path.basename(filePath)}`);
++  if (errors.length === 0) {
++    checks.push(
++      `Deliverable OK${strict ? ' [strict]' : ''}: ${baseLabel}${effectiveRole ? ` (${effectiveRole})` : ''}`
++    );
++  }
++
++  return {
++    ok: errors.length === 0,
++    passed: errors.length === 0,
++    valid: errors.length === 0,
++    role: effectiveRole,
++    errors,
++    checks,
++  };
+ }
+ 
+-function checkCriticReport(criticPath, errors, checks) {
++export function checkDeliverableFile(filePath, errors, checks, options = {}) {
++  if (!fs.existsSync(filePath)) {
++    errors.push(`Không tìm thấy file: ${filePath}`);
++    return false;
++  }
++  const raw = fs.readFileSync(filePath, 'utf8');
++  const res = evaluateDeliverable(raw, { ...options, filePath });
++  errors.push(...res.errors);
++  checks.push(...res.checks);
++  return res.ok;
++}
++
++export function checkCriticReport(criticPath, errors, checks, options = {}) {
+   if (!fs.existsSync(criticPath)) {
+     errors.push(`Không tìm thấy báo cáo Critic: ${criticPath}`);
+-    return;
++    return false;
+   }
+   const content = fs.readFileSync(criticPath, 'utf8');
+-  const hasVerdict = /\*\*(?:Kết luận|Verdict):?\*\*\s*:?\s*`?(PASS|FAIL)`?/i.test(content) ||
++  const baseLabel = path.basename(criticPath);
++  const localErrors = [];
++
++  const hasVerdict =
++    /\*\*(?:Kết luận|Verdict):?\*\*\s*:?\s*`?(PASS|FAIL)`?/i.test(content) ||
+     /\b(PASS|FAIL)\b/.test(content);
+   if (!hasVerdict) {
+-    errors.push(`${path.basename(criticPath)} thiếu kết luận PASS/FAIL`);
++    localErrors.push(`${baseLabel} thiếu kết luận PASS/FAIL`);
+   }
+ 
+-  const criteriaMatches = content.match(/^\s*(?:\d+\.|[-*]\s*\*\*|\|[^\n]+\|\s*`?(?:PASS|FAIL)`?)/gim) ?? [];
++  const criteriaMatches =
++    content.match(/^\s*(?:\d+\.|[-*]\s*\*\*|\|[^\n]+\|\s*`?(?:PASS|FAIL)`?)/gim) ?? [];
+   const hasRubricHeading = /Rubric|5\s*tiêu\s*chí/i.test(content);
+   if (!hasRubricHeading || criteriaMatches.length < 5) {
+-    errors.push(`${path.basename(criticPath)} thiếu đủ 5 tiêu chí Rubric PASS/FAIL`);
+-  } else {
+-    checks.push(`Critic Rubric OK: ${path.basename(criticPath)}`);
++    localErrors.push(`${baseLabel} thiếu đủ 5 tiêu chí Rubric PASS/FAIL`);
++  }
++
++  if (options.strict) {
++    const prose = stripNonProse(content);
++    const tableEvidence = extractMeaningfulTables(prose).length;
++    const bulletEvidence = (
++      prose.match(/^\s*[-*]\s+(?!\*\*(?:Kết luận|Sản phẩm kiểm duyệt|Verdict)\*\*)[^\n]{10,}/gim) ?? []
++    ).length;
++    if (Math.max(tableEvidence, bulletEvidence) < 3) {
++      localErrors.push(`${baseLabel} [strict] cần >= 3 dẫn chứng cụ thể theo Cảnh/Mục`);
++    }
++  }
++
++  if (localErrors.length > 0) {
++    errors.push(...localErrors);
++    return false;
+   }
++  checks.push(`Critic Rubric OK${options.strict ? ' [strict]' : ''}: ${baseLabel}`);
++  return true;
+ }
+ 
+ function main() {
+@@ -116,17 +578,29 @@ function main() {
+   const errors = [];
+   const checks = [];
+ 
++  if (args.roleProvided && !VALID_ROLES.includes(args.role)) {
++    console.error(
++      `[FAIL] --role không hợp lệ "${args.role}". Danh sách hợp lệ: ${VALID_ROLES.join(', ')}`
++    );
++    process.exit(1);
++  }
++
+   if (!args.file && !args.critic && !args.task) {
+     console.error('[FAIL] Cần truyền --file, --critic hoặc --task');
+     process.exit(1);
+   }
+ 
++  const evalOpts = {
++    strict: args.strict,
++    ...(args.roleProvided ? { role: args.role } : {}),
++  };
++
+   if (args.file) {
+-    checkDeliverableFile(path.resolve(cwd, args.file), errors, checks);
++    checkDeliverableFile(path.resolve(cwd, args.file), errors, checks, evalOpts);
+   }
+ 
+   if (args.critic) {
+-    checkCriticReport(path.resolve(cwd, args.critic), errors, checks);
++    checkCriticReport(path.resolve(cwd, args.critic), errors, checks, { strict: args.strict });
+   }
+ 
+   if (args.task && !args.file && !args.critic) {
+@@ -138,13 +612,17 @@ function main() {
+     } else {
+       const criticFile = path.join(taskDir, '03-critic-report.md');
+       if (fs.existsSync(criticFile)) {
+-        checkCriticReport(criticFile, errors, checks);
++        checkCriticReport(criticFile, errors, checks, { strict: args.strict });
+       }
+       const mdFiles = fs
+         .readdirSync(taskDir)
+-        .filter((f) => f.endsWith('.md') && f !== 'status.md' && f !== '03-critic-report.md');
++        .filter((f) => {
++          if (!f.endsWith('.md')) return false;
++          if (args.strict) return !SYSTEM_WORKFLOW_FILES.has(f);
++          return f !== 'status.md' && f !== '03-critic-report.md';
++        });
+       for (const f of mdFiles) {
+-        checkDeliverableFile(path.join(taskDir, f), errors, checks);
++        checkDeliverableFile(path.join(taskDir, f), errors, checks, evalOpts);
+       }
+     }
+   }
+@@ -162,4 +640,18 @@ function main() {
+   process.exit(0);
+ }
+ 
+-main();
++const isDirectExecution = (() => {
++  if (!process.argv[1]) return false;
++  try {
++    return (
++      path.resolve(fileURLToPath(import.meta.url)).toLowerCase() ===
++      path.resolve(process.argv[1]).toLowerCase()
++    );
++  } catch {
++    return false;
++  }
++})();
++
++if (isDirectExecution) {
++  main();
++}
+diff --git a/.agents/skills/council-debate/SKILL.md b/.agents/skills/council-debate/SKILL.md
+index 873721d..f71162f 100644
+--- a/.agents/skills/council-debate/SKILL.md
++++ b/.agents/skills/council-debate/SKILL.md
+@@ -14,7 +14,8 @@ description: >-
+ - Hoặc **COO Auto-Router** phân loại tác vụ thuộc Khối **Liên phòng ban (`Mixed`)** / quyết định kiến trúc, chiến lược rủi ro cao cần đa góc nhìn.
+ - Với tác vụ `Mixed`, ưu tiên đồng bộ mục tiêu & KPI vào `00-master-brief.md` trước khi tách nhánh thực thi từng Khối.
+ 
+-## 2. Thành Phần Tham Gia (Ánh Xạ 3D Office Visualizer)
++## 2. Thành Phần Tham Gia & Playbook Chuẩn Senior
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (`Steelman`, `Weighted Decision Matrix`, `Pre-Mortem`, `Reversal Trigger`).
+ - **`Moderator` / `COO` (`Chủ trì`):** Điều phối phiên họp, giữ trần cứng **3 lượt**, tổng hợp `01c-council-synthesis.md`.
+ - **`Góc A` & `Góc B`:** Hai phương án / góc nhìn đối lập độc lập (kỹ thuật, sáng tạo, hoặc kinh doanh).
+ - **`Risk Auditor` (`Red-Team`):** Phản biện đối kháng, tìm điểm mù, chi phí ẩn và kịch bản thất bại trước khi làm (**Pre-Mortem**).
+diff --git a/.agents/skills/role-architect/SKILL.md b/.agents/skills/role-architect/SKILL.md
+index 5b2de4f..b6175bf 100644
+--- a/.agents/skills/role-architect/SKILL.md
++++ b/.agents/skills/role-architect/SKILL.md
+@@ -20,13 +20,14 @@ Tiếp nhận `01-brd.md` từ BA, khảo sát codebase thực tế, **thẩm đ
+ - **Trình Giám đốc gọn:** Tóm tắt súc tích: làm gì, cắt gì, hiệu năng ra sao, có đụng Vùng Cấm / cài package mới không.
+ 
+ ## 3. Input Bắt Buộc
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (`ADR`, `FMEA`, `STRIDE`, `Backward-Compat`, `Complexity Budget`).
+ - `AGENTS.md` và `.agents/project-context.md`.
+ - `.agents/lessons.md` (bộ nhớ lỗi — nếu chưa có thì bỏ qua).
+ - `.agents/tasks/<task-slug>/status.md` và `01-brd.md` từ BA.
+ 
+ ## 4. Quy Trình
+ 1. Đọc `status.md`, `01-brd.md`, `.agents/lessons.md`. Cập nhật **ngay** `status.md` sang `DEBATE` (khi vào phiên phản biện) hoặc `ARCHITECT` (khi bắt đầu chốt đặc tả).
+-2. Khảo sát codebase liên quan (module hiện hữu, helper tái sử dụng, kiểu dữ liệu, Vùng Cấm).
++2. Khảo sát codebase liên quan (module hiện hữu, helper tái sử dụng, kiểu dữ liệu, Vùng Cấm), đánh giá `ADR` (`>= 2` phương án), `FMEA`, `STRIDE`, tương thích ngược `Backward-Compat` và `Complexity Budget`.
+ 3. **Phiên Tự Chốt Độc Lập (`BA ↔ Architect`, trần cứng tối đa 3 lượt):**
+    - Khởi tạo ở ngữ cảnh độc lập; không tự biên tự diễn thay phần BA.
+    - Ghi phản biện vào `01b-debate-log.md` theo chuẩn `- **[Architect]** \`Phản biện\`: ...`, kết thúc bằng `- **[Architect]** \`Chốt\` [ĐÃ CHỐT]: ...` (hoặc `[CHỐT TẠM — BEST AVAILABLE 3/3]` nếu chạm lượt 3).
+diff --git a/.agents/skills/role-ba/SKILL.md b/.agents/skills/role-ba/SKILL.md
+index a581918..ce26d72 100644
+--- a/.agents/skills/role-ba/SKILL.md
++++ b/.agents/skills/role-ba/SKILL.md
+@@ -20,6 +20,7 @@ Tiếp nhận đề bài từ Giám đốc, **phản biện tính hợp lý nghi
+ - **Đối thoại & tự chốt với Architect:** Khuyến nghị chốt trong 1–2 lượt nội bộ; trần cứng **tối đa 3 lượt** (chạm lượt 3 còn bất đồng nhỏ thì chốt bằng `[CHỐT TẠM — BEST AVAILABLE 3/3]`). Sẵn sàng chỉnh phạm vi/AC để ra bản đồng thuận.
+ 
+ ## 3. Input Bắt Buộc
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (`State Transition`, `NFR`, `7-Axis` Edge Sweep, `MECE`).
+ - `AGENTS.md` (nội quy & luồng điều phối).
+ - `.agents/project-context.md` (bối cảnh dự án & Vùng Cấm).
+ - `.agents/lessons.md` (bộ nhớ lỗi — nếu chưa có thì bỏ qua).
+@@ -28,7 +29,7 @@ Tiếp nhận đề bài từ Giám đốc, **phản biện tính hợp lý nghi
+ ## 4. Quy Trình
+ 1. Đọc kỹ `AGENTS.md`, `.agents/project-context.md` và `.agents/lessons.md` (nếu có).
+ 2. Tạo thư mục `.agents/tasks/<YYYY-MM-DD-task-slug>/` và sao chép `.agents/tasks/_template/status.md` vào làm `status.md` ngay lúc bắt đầu (`Trạng thái hiện tại: BA`, `Vòng kiểm định: 0/3`) để đồng bộ realtime. Với `#doall`/`#taskall`, ghi `Luồng: Full Flow (Đa Phương Án)` và tham chiếu `.agents/workflows/doall-playbook.md` (Smart Triage). Với tác vụ `Mixed`, đồng bộ thêm `.agents/tasks/_template/00-master-brief.md`.
+-3. **Phản biện & Tự chốt giả định:** Đánh giá độ hợp lý đề bài, cắt phần thừa, tự chốt giả định chi tiết.
++3. **Phân tích chuẩn Senior & Tự chốt giả định:** Phân rã phạm vi `MECE`, lập bảng `State Transition` (nếu có vòng đời), định lượng `NFR` và quét `EC-xx` đủ `7-Axis` biên; tự chốt giả định chi tiết và cắt phần thừa vào `Out of Scope`.
+ 4. Ghi `01-brd.md` theo đúng template bên dưới (gọn, mỗi `AC-xx` phải kiểm chứng được đúng/sai bằng đọc file hoặc chạy lệnh) và ghi ngay lượt phát biểu thật của BA vào `01b-debate-log.md` (`## Lượt 1`, `- **[BA]** \`Đề xuất\`: ...`).
+ 5. **Chuyển thẳng sang Architect độc lập (KHÔNG tự đóng vai Architect):** Cập nhật `status.md` thành `Trạng thái hiện tại: DEBATE`, `Gate 1 (BRD): Đang thảo luận BA ↔ Architect`.
+ 6. **Khi Architect phản biện ngược (tối đa 3 lượt):** Cập nhật đồng bộ `01-brd.md`, ghi phản hồi của BA vào `01b-debate-log.md` (`[ĐÃ CHỐT]` hoặc `[CHỐT TẠM — BEST AVAILABLE 3/3]` nếu chạm lượt 3), rồi đánh dấu `Gate 1 (BRD): Đã duyệt (Tự chốt BA ↔ Architect)`.
+diff --git a/.agents/skills/role-creative-director/SKILL.md b/.agents/skills/role-creative-director/SKILL.md
+index 364ee11..4de3fa5 100644
+--- a/.agents/skills/role-creative-director/SKILL.md
++++ b/.agents/skills/role-creative-director/SKILL.md
+@@ -9,18 +9,18 @@ description: >-
+ # Vai Trò: Creative Director (Giám Đốc Sáng Tạo — Khối Creative)
+ 
+ ## 1. Vai Trò
+-Định hướng concept chủ đạo, mạch cảm xúc, chuẩn thẩm mỹ và tính nhất quán thương hiệu cho toàn bộ đầu ra Khối Creative (`role-writer`, `role-designer`, `role-video-producer`), bảo đảm khớp tuyệt đối `00-master-brief.md`, `brand-bible.md` và `story-bible.md`.
++Định hướng concept, mạch cảm xúc (`Emotional Arc`), ngôn ngữ thị giác (`Visual Language`) và chuẩn thương hiệu cho Khối Creative (`role-writer`, `role-designer`, `role-video-producer`), khớp `00-master-brief.md`, `brand-bible.md` và `story-bible.md`.
+ 
+ ## 2. Input Bắt Buộc
+-- `AGENTS.md`, `00-master-brief.md` (hoặc `01-brd.md` / yêu cầu gốc của Giám đốc).
+-- `.agents/context/_template/brand-bible.md`, `story-bible.md` (nếu có) và `.agents/lessons.md`.
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (3-Territory, Emotional Arc, Anti-AI-Slop).
++- `AGENTS.md`, `00-master-brief.md` (hoặc `01-brd.md`), `brand-bible.md`, `story-bible.md`, `.agents/lessons.md`.
+ - Góc tiếp cận & CTA từ `role-marketer` / `role-pm` (khi thuộc luồng `Mixed`).
+ 
+ ## 3. Quy Trình & Bàn Giao Khép Kín
+-1. Cập nhật `status.md` (`Khối / Đội hình: Creative` nếu chưa có; chuyển `BA`/`DEBATE` theo pha) và khóa **Creative Direction Brief** rõ đối tượng, hook, giọng điệu và giới hạn kênh.
+-2. Khi tranh luận Cấp 1/Cấp 2 (trần **3 lượt**, chạm lượt 3 chốt bằng `[CHỐT TẠM — BEST AVAILABLE 3/3]`): phát biểu vào `01b-debate-log.md` với nhãn `- **[Creative Director]**`.
+-3. Phân rã đầu việc cụ thể cho `role-writer`, `role-designer`, `role-video-producer` kèm tiêu chí đạt chuẩn để chuyển thẳng qua `role-critic` (`03-critic-report.md`) và cổng `node .agents/scripts/noncode-gate.mjs`.
+-4. Nếu `role-critic` báo `FAIL`, điều phối nhóm sửa đúng lỗi đã chỉ trong tối đa **3 vòng kiểm định** (chạm `3/3` → `ESCALATED`).
++1. Cập nhật `status.md` (`Khối / Đội hình: Creative`), phân kỳ **3-Territory** đối lập trước khi khóa **Creative Direction Brief** và lọc sạch **Anti-AI-Slop**.
++2. Tranh luận Cấp 1/Cấp 2 (trần **3 lượt**, chạm lượt 3 chốt `[CHỐT TẠM — BEST AVAILABLE 3/3]`): ghi vào `01b-debate-log.md` với nhãn `- **[Creative Director]**`.
++3. Giao việc cho `role-writer`, `role-designer`, `role-video-producer` chuyển qua `role-critic` (`03-critic-report.md`) và `node .agents/scripts/noncode-gate.mjs --strict`.
++4. Nếu `role-critic` báo `FAIL`, điều phối sửa đúng lỗi trong tối đa **3 vòng kiểm định** (chạm `3/3` → `ESCALATED`).
+ 
+ ## 4. Định Dạng Output (Output Template — `creative-brief.md`)
+ ```markdown
+diff --git a/.agents/skills/role-critic/SKILL.md b/.agents/skills/role-critic/SKILL.md
+index 2e8baae..7f36665 100644
+--- a/.agents/skills/role-critic/SKILL.md
++++ b/.agents/skills/role-critic/SKILL.md
+@@ -13,6 +13,7 @@ description: >-
+ Đóng vai khán giả khó tính và người gác cổng chuẩn thương hiệu để kiểm duyệt độc lập mọi sản phẩm của Khối Creative (`role-writer`, `role-designer`, `role-video-producer`) và thông điệp từ `role-marketer`. Tư thế mặc định: **giả định bản thảo còn lỗ hổng cho đến khi chứng minh đạt đủ 5 tiêu chí Rubric**.
+ 
+ ## 2. Input Bắt Buộc (Context Sạch)
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (`Sub-Rubric` 6 nghề, `AI-Slop` Detector, `Severity Calibration`).
+ - `AGENTS.md`, `00-master-brief.md` (hoặc `01-brd.md` / Creative Direction Brief).
+ - `.agents/context/_template/brand-bible.md`, `story-bible.md` (nếu có) và `.agents/lessons.md`.
+ - File sản phẩm cần duyệt trực tiếp (`script.md`, `design-spec.md`, `storyboard.md`, v.v.).
+@@ -28,7 +29,7 @@ description: >-
+ 2. Chỉ ra tối thiểu **3 điểm cần cải thiện hoặc dẫn chứng đạt chuẩn theo từng Cảnh/Mục** — không nhận xét chung chung, không bịa lỗi giả.
+ 3. Chốt kết luận **`PASS`** (khi 5/5 tiêu chí đạt, `0 Blocker`, `0 Major`) hoặc **`FAIL`** (trả về tác giả sửa, tối đa **3 vòng kiểm định**). Nếu vòng **3/3** vẫn `FAIL` → **NGẮT MẠCH (`ESCALATED`)**, lập `05-escalation-report.md` và **DỪNG** báo Giám đốc.
+ 4. Khi tranh luận bảo vệ ý đồ vượt quá **3 lượt** ở `01b-debate-log.md`, đóng bằng `[CHỐT TẠM — BEST AVAILABLE 3/3]`.
+-5. Kết hợp chạy cổng tự động `node .agents/scripts/noncode-gate.mjs --file <artifact> --critic <path>/03-critic-report.md`.
++5. Kết hợp chạy cổng tự động `node .agents/scripts/noncode-gate.mjs --strict --file <artifact> --critic <path>/03-critic-report.md` (khi duyệt sản phẩm non-code chuẩn Senior).
+ 
+ ## 4. Định Dạng Output (`03-critic-report.md`)
+ ```markdown
+diff --git a/.agents/skills/role-designer/SKILL.md b/.agents/skills/role-designer/SKILL.md
+index 7febd93..87e84f1 100644
+--- a/.agents/skills/role-designer/SKILL.md
++++ b/.agents/skills/role-designer/SKILL.md
+@@ -12,15 +12,14 @@ description: >-
+ Thiết kế bố cục thị giác, hệ thống phân cấp thông tin (visual hierarchy), bảng màu, typography và đặc tả UI/asset (wireframe, UI spec, poster, thumbnail, lower-third) bảo đảm độ tương phản, dễ đọc và thống nhất thương hiệu.
+ 
+ ## 2. Input Bắt Buộc
+-- Creative Direction Brief (`role-creative-director`), `brand-bible.md` (hoặc `tokens.css` / design system hiện có nếu là sản phẩm phần mềm).
+-- `00-master-brief.md` / `01-brd.md` và `.agents/lessons.md`.
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (8pt Grid, WCAG AA, 8 trạng thái UI, reduced-motion, Hick/Fitts).
++- Creative Direction Brief, `brand-bible.md` (hoặc `tokens.css`), `00-master-brief.md`/`01-brd.md`, `.agents/lessons.md`.
+ 
+ ## 3. Quy Trình & Bàn Giao Khép Kín
+-1. Phân tách rõ 2 chế độ:
+-   - **UI Product Spec:** Mô tả đầy đủ 4 trạng thái (`Default`, `Loading`, `Empty`, `Error`), responsive breakpoint, keyboard/focus và tuân thủ Vùng Cấm (`tokens.css` giữ nguyên trừ khi Gate 2 duyệt).
+-   - **Marketing / Visual Asset:** Xác định focal point, tỷ lệ khung hình, safe-zone text và độ tương phản màu đạt tối thiểu **WCAG AA (4.5:1)**.
+-2. Nếu thuộc dự án code → chuyển đặc tả sang `role-architect` / `role-dev`; nếu thuộc sản phẩm Creative → chuyển qua `role-critic` (`03-critic-report.md`) và `node .agents/scripts/noncode-gate.mjs`.
+-3. Sửa phản hồi của `role-critic` / `role-reviewer` trong giới hạn **3 vòng kiểm định** (chạm `3/3` → `ESCALATED`).
++1. Phân tách 2 chế độ:
++   - **UI Product Spec:** Áp dụng `8pt Grid`, responsive (`1280/768/375px`), đủ 8 trạng thái (`Default`, `Hover`, `Focus-Visible`, `Disabled`, `Loading`, `Empty`, `Error`) + `reduced-motion`, tuân thủ Vùng Cấm `tokens.css`.
++   - **Visual Asset:** Khóa **Focal Point**, tỷ lệ, **Safe-Zone** và tương phản **WCAG AA (`4.5:1`)**.
++2. Kiểm `node .agents/scripts/noncode-gate.mjs --strict --role design --file <file>`; bàn giao `role-architect`/`role-dev` (code) hoặc `role-critic` (`03-critic-report.md`), sửa tối đa **3 vòng**.
+ 
+ ## 4. Định Dạng Output (Output Template — `design-spec.md`)
+ ```markdown
+diff --git a/.agents/skills/role-dev/SKILL.md b/.agents/skills/role-dev/SKILL.md
+index 0cd86d1..2b0adb6 100644
+--- a/.agents/skills/role-dev/SKILL.md
++++ b/.agents/skills/role-dev/SKILL.md
+@@ -13,6 +13,7 @@ description: >-
+ Triển khai code sạch, chuẩn convention theo `02-tech-spec.md` (vòng đầu) hoặc khắc phục triệt để lỗi trong `03-review-report.md` / `04-test-report.md` (vòng sửa lỗi, tối đa 3 vòng) — **chỉ trong phạm vi `Allowed Files`**.
+ 
+ ## 2. Input Bắt Buộc (Context Sạch)
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (`Trust Boundary`, `Object.hasOwn`, `dispose`, `Minimal Diff`, cấm `silent catch`).
+ - `AGENTS.md` và `.agents/project-context.md`.
+ - `.agents/lessons.md` (bộ nhớ lỗi — nếu chưa có thì bỏ qua).
+ - `.agents/tasks/<task-slug>/status.md`.
+diff --git a/.agents/skills/role-devops/SKILL.md b/.agents/skills/role-devops/SKILL.md
+index f011534..d5974d9 100644
+--- a/.agents/skills/role-devops/SKILL.md
++++ b/.agents/skills/role-devops/SKILL.md
+@@ -12,13 +12,14 @@ description: >-
+ Thiết kế, rà soát và chuẩn hóa kiến trúc hạ tầng, CI/CD pipeline, cấu hình container, cảnh báo (observability/monitoring), health check và phương án rollback an toàn theo yêu cầu kỹ thuật của `role-architect`.
+ 
+ ## 2. Input Bắt Buộc
+-- `AGENTS.md`, `.agents/project-context.md`, `02-tech-spec.md` (có `Allowed Files` / `Forbidden Files` đã được Gate 2 phê duyệt) và `.agents/lessons.md`.
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (SLI/SLO, Error Budget, Four Golden Signals, non-root hardening, RTO/RPO).
++- `AGENTS.md`, `.agents/project-context.md`, `02-tech-spec.md` (`Allowed`/`Forbidden Files` đã duyệt Gate 2), `.agents/lessons.md`.
+ 
+ ## 3. Quy Trình & Bàn Giao Khép Kín
+-1. Khảo sát cấu hình hiện có ở chế độ read-only (scripts `package.json`, workflow CI, health endpoints, giới hạn tài nguyên).
+-2. Chỉ thiết kế hoặc chỉnh sửa file cấu hình/script nằm đúng trong `Allowed Files` sau khi được Gate 2 duyệt; mọi thay đổi nhạy cảm (`.env*`, secret, quyền truy cập, port/host bind) phải trình Giám đốc phê duyệt trước.
+-3. Kèm **Health Check**, **Rollback Plan** và kiểm tra giới hạn tài nguyên (memory, timeout, rate limit).
+-4. **Bàn giao QA:** Chuyển đầu ra qua **`role-reviewer`** (Góc Bảo mật & Vùng Cấm), **`role-tester`** (chạy verify lệnh an toàn không build production) và **`node .agents/scripts/verify-task-gate.mjs`**.
++1. Khảo sát cấu hình hiện có ở chế độ read-only (`package.json`, CI, health probes, giới hạn tài nguyên).
++2. Chỉ thiết kế/sửa trong `Allowed Files`; định nghĩa **SLI/SLO**, **Error Budget**, **Four Golden Signals**, container **`non-root`** và Liveness/Readiness probes.
++3. Kèm **Rollback Plan** định lượng **RTO/RPO**; mọi biến nhạy cảm chỉ liệt kê tên biến (0 tạo/sửa `.env*`).
++4. **Bàn giao QA:** Chuyển `role-reviewer` (Bảo mật & Vùng Cấm), `role-tester` (verify an toàn, không build) và `node .agents/scripts/verify-task-gate.mjs`.
+ 
+ ## 4. Định Dạng Output (Output Template — `devops-runbook.md`)
+ ```markdown
+diff --git a/.agents/skills/role-docs/SKILL.md b/.agents/skills/role-docs/SKILL.md
+index daa653a..0a48a19 100644
+--- a/.agents/skills/role-docs/SKILL.md
++++ b/.agents/skills/role-docs/SKILL.md
+@@ -12,14 +12,14 @@ description: >-
+ Soạn thảo và đồng bộ hóa tài liệu kỹ thuật (`README.md`, hướng dẫn API, runbook, changelog, hướng dẫn onboarding) bảo đảm chính xác 100% theo mã nguồn thực tế, cấu trúc thư mục và kết quả kiểm chứng trong workspace.
+ 
+ ## 2. Input Bắt Buộc
+-- `AGENTS.md`, `.agents/project-context.md`, `01-brd.md`, `02-tech-spec.md` (chỉ sửa trong `Allowed Files`).
+-- `git diff` / nội dung file thực tế và `.agents/lessons.md`.
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (Diátaxis: Tutorial/How-to/Reference/Explanation, Parity Audit, Troubleshooting).
++- `AGENTS.md`, `.agents/project-context.md`, `01-brd.md`, `02-tech-spec.md` (`Allowed Files`), `git diff` / file thực tế, `.agents/lessons.md`.
+ 
+ ## 3. Quy Trình & Bàn Giao Khép Kín
+-1. Đối chiếu trực tiếp từng tên file, tên hàm, CLI command, API endpoint và biến môi trường trên file thực tế trước khi viết (tuyệt đối không chép từ trí nhớ).
+-2. Tổ chức tài liệu rõ ràng theo hành trình người đọc: **Tổng quan → Khởi động nhanh → Chi tiết API/CLI → Xử lý sự cố**.
+-3. Kiểm tra không còn broken link nội bộ, không lệnh sai cú pháp và không chứa placeholder `TBD`/`TODO`.
+-4. **Bàn giao QA:** Chuyển qua `role-reviewer` kiểm tra đối chiếu mã nguồn (và `node .agents/scripts/verify-task-gate.mjs` / `noncode-gate.mjs` tùy loại tài liệu) trước khi chốt `DONE`.
++1. Xác định rõ loại tài liệu theo **Diátaxis** (`Tutorial` / `How-to` / `Reference` / `Explanation`), giữ Quickstart chạy được trong 2 phút.
++2. Đối chiếu trực tiếp từng tên file, hàm, CLI, endpoint và biến môi trường trên file thực tế (Code-to-Doc Parity Audit — 0 viết từ trí nhớ).
++3. Bổ sung bảng **Troubleshooting**, kiểm sạch broken link, lệnh sai và placeholder `TBD`/`TODO`.
++4. **Bàn giao QA:** Chuyển `role-reviewer` đối chiếu mã nguồn và chạy `verify-task-gate.mjs` / `noncode-gate.mjs --strict` trước `DONE`.
+ 
+ ## 4. Định Dạng Output (Output Template)
+ ```markdown
+diff --git a/.agents/skills/role-marketer/SKILL.md b/.agents/skills/role-marketer/SKILL.md
+index 7939a49..9b7b04e 100644
+--- a/.agents/skills/role-marketer/SKILL.md
++++ b/.agents/skills/role-marketer/SKILL.md
+@@ -12,14 +12,13 @@ description: >-
+ Xây dựng chiến lược tiếp cận thị trường (Go-To-Market), phễu chuyển đổi (Awareness → Consideration → Conversion → Retention), phân bổ kênh, góc thông điệp (Angle/Hook/CTA) và kế hoạch thử nghiệm tăng trưởng dựa trên dữ liệu `role-researcher` và KPI từ `role-pm`.
+ 
+ ## 2. Input Bắt Buộc
+-- `00-master-brief.md` / Product Brief (`role-pm`), Research Report (`role-researcher`), `brand-bible.md` (nếu có).
+-- `AGENTS.md` và `.agents/lessons.md`.
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (ICP, AARRR, CAC/LTV/Payback, Experiment Card/MDE, Objection Matrix).
++- `00-master-brief.md`, Product Brief (`role-pm`), Research (`role-researcher`), `brand-bible.md`, `AGENTS.md`, `.agents/lessons.md`.
+ 
+ ## 3. Quy Trình & Bàn Giao Khép Kín
+-1. Xác định đề xuất giá trị theo từng phân khúc và chọn kênh trọng tâm (tránh dàn trải khi ngân sách/nhân lực hạn chế).
+-2. Thiết kế phễu chuyển đổi, lịch triển khai, **KPI** đo lường từng chặng (CTR, CAC, CVR, Retention) và **CTA** nhất quán.
+-3. Đặt đầu bài nội dung cụ thể cho Khối Creative (`role-creative-director`, `role-writer`).
+-4. **Cổng QA khép kín bắt buộc:** Mọi thông điệp/kế hoạch GTM phải chuyển qua **`role-critic` (`03-critic-report.md`)** kiểm tra tính nhất quán thông điệp + CTA và chạy **`node .agents/scripts/noncode-gate.mjs`** (bắt buộc đủ `KPI` & `CTA`, sạch `TBD`) trước khi bàn giao Giám đốc.
++1. Khóa **ICP**, ma trận **Objection** và chọn kênh trọng tâm theo **AARRR** (tránh dàn trải).
++2. Định lượng **KPI** (kèm số/%), **CAC / LTV / CVR / Payback**, **CTA** nhất quán và **Experiment Card** (`MDE`, `ICE`, Kill/Scale).
++3. Đặt brief cho `role-creative-director`/`role-writer`, sau đó kiểm duyệt bắt buộc qua `role-critic` (`03-critic-report.md`) và `node .agents/scripts/noncode-gate.mjs --strict --role marketing --file <file>`.
+ 
+ ## 4. Định Dạng Output (Output Template — `marketing-plan.md`)
+ ```markdown
+diff --git a/.agents/skills/role-pm/SKILL.md b/.agents/skills/role-pm/SKILL.md
+index c186512..18a87d8 100644
+--- a/.agents/skills/role-pm/SKILL.md
++++ b/.agents/skills/role-pm/SKILL.md
+@@ -12,14 +12,14 @@ description: >-
+ Định hình bài toán người dùng, giá trị kinh doanh, ưu tiên hạng mục theo tác động/chi phí (MVP-first, RICE/MoSCoW), KPI đo lường thành công và giữ sự đồng bộ xuyên suốt giữa Khối Tech, Creative và Marketing.
+ 
+ ## 2. Input Bắt Buộc
+-- Yêu cầu gốc từ Giám đốc, `AGENTS.md`, `.agents/lessons.md`.
+-- Dữ liệu thị trường & bằng chứng `[Fact]` từ `role-researcher` (nếu có).
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (JTBD, RICE/Cost-of-Delay, Guardrail Metrics, Opportunity-Solution Tree/RAT).
++- Yêu cầu gốc từ Giám đốc, `AGENTS.md`, `.agents/lessons.md`, báo cáo `[Fact]` từ `role-researcher` (nếu có).
+ 
+ ## 3. Quy Trình & Bàn Giao Khép Kín
+-1. Làm rõ **Problem Statement**, phân khúc người dùng mục tiêu và bộ **KPI đo lường được** (kèm công thức/ngưỡng kiểm chứng, không đặt mục tiêu mơ hồ).
+-2. Phân chia ưu tiên `P0` (bắt buộc), `P1` (quan trọng), `P2` (mở rộng) và cắt phạm vi dư thừa sang `Out of Scope`.
+-3. Với tác vụ `Mixed` / `#council`: chủ trì hoặc phối hợp hoàn thiện **`00-master-brief.md`** và tham gia tranh luận (trần **3 lượt**, chốt `[CHỐT TẠM — BEST AVAILABLE 3/3]` nếu chạm trần).
+-4. Bàn giao chặt chẽ sang `role-ba` (Khối Tech), `role-creative-director` (Khối Creative), `role-marketer` (GTM) và kiểm định tài liệu bằng `node .agents/scripts/noncode-gate.mjs`.
++1. Định hình Problem Statement theo **JTBD**, phân khúc mục tiêu và bộ 3 chỉ số (`North Star`, Input, **Guardrail**) kèm `Baseline → Mục tiêu`.
++2. Chấm ưu tiên `P0/P1/P2` bằng **RICE** / **Cost-of-Delay**, cắt phần thừa vào `Out of Scope` và xác định giả định rủi ro nhất (**RAT**).
++3. Với `Mixed`/`#council`: chủ trì `00-master-brief.md`, tranh luận trần **3 lượt** (chốt `[CHỐT TẠM — BEST AVAILABLE 3/3]` nếu chạm trần).
++4. Bàn giao `role-ba` / `role-creative-director` / `role-marketer` và chạy `node .agents/scripts/noncode-gate.mjs --strict --role pm --file <file>`.
+ 
+ ## 4. Định Dạng Output (Output Template — `00-master-brief.md` / `pm-brief.md`)
+ ```markdown
+diff --git a/.agents/skills/role-researcher/SKILL.md b/.agents/skills/role-researcher/SKILL.md
+index 085e17c..8332f4e 100644
+--- a/.agents/skills/role-researcher/SKILL.md
++++ b/.agents/skills/role-researcher/SKILL.md
+@@ -12,14 +12,14 @@ description: >-
+ Thu thập, đối chiếu và tổng hợp dữ liệu khách quan về thị trường, đối thủ, hành vi người dùng hoặc benchmark công nghệ để làm căn cứ thực chứng cho `role-pm`, `role-marketer`, `role-ba` và Hội đồng `#council`.
+ 
+ ## 2. Input Bắt Buộc
+-- Câu hỏi nghiên cứu & phạm vi từ Giám đốc / `role-pm` / `role-ba`.
+-- `AGENTS.md`, `00-master-brief.md` (nếu có) và `.agents/lessons.md`.
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (Decision-Backwards MECE, Tier 1/2/3, Triangulation, Phản chứng, Confidence, So What).
++- Câu hỏi quyết định từ Giám đốc / `role-pm` / `role-ba`, `AGENTS.md`, `00-master-brief.md`, `.agents/lessons.md`.
+ 
+ ## 3. Quy Trình & Bàn Giao Khép Kín
+-1. Xác định rõ câu hỏi cần trả lời, phân loại nguồn (file thực tế trong repo vs tài liệu/web công khai).
+-2. Tách bạch tuyệt đối giữa **Dữ kiện kiểm chứng được (`[Fact]`)** kèm nguồn/file:dòng và **Nhận định phân tích (`[Suy luận]`)**.
+-3. Ghi rõ khoảng trống dữ liệu chưa đủ cơ sở để tránh đội ngũ ra quyết định dựa trên phỏng đoán.
+-4. Trước khi bàn giao cho `role-pm` / `role-marketer` / `role-ba`, chạy kiểm tra **`node .agents/scripts/noncode-gate.mjs --file <research-file.md>`** bảo đảm đủ `[Fact]`, `[Suy luận]`/Nguồn và không còn placeholder `TBD`.
++1. Khóa Câu Hỏi Quyết Định (**Decision-Backwards** MECE) và phân cấp nguồn **Tier 1 / 2 / 3** kèm độ tươi dữ liệu.
++2. Đối chiếu đa nguồn (**Triangulation**), tách bạch `>= 2` **`[Fact]`** (kèm URL/`Nguồn:` thật) với **`[Suy luận]`**, bổ sung **bằng chứng phản chứng** và **Confidence** (`High/Medium/Low`).
++3. Nêu rõ **Khoảng trống dữ liệu** và bảng **So What → Hàm ý quyết định**.
++4. Bàn giao `role-pm`/`role-marketer`/`role-ba` sau khi chạy `node .agents/scripts/noncode-gate.mjs --strict --role research --file <file>`.
+ 
+ ## 4. Định Dạng Output (Output Template — `research-report.md`)
+ ```markdown
+diff --git a/.agents/skills/role-reviewer/SKILL.md b/.agents/skills/role-reviewer/SKILL.md
+index 1f5e50f..bb8826f 100644
+--- a/.agents/skills/role-reviewer/SKILL.md
++++ b/.agents/skills/role-reviewer/SKILL.md
+@@ -14,6 +14,7 @@ description: >-
+ Kiểm duyệt độc lập thay đổi thực tế **sau khi Hard Gate công cụ đã PASS**. Không soi lỗi cú pháp/import/kiểu (đã do lint/typecheck/test bắt) — chỉ tập trung **logic nghiệp vụ, kiến trúc, bảo mật, hiệu năng/hồi quy**. Tư thế mặc định: **giả định code có lỗi cho đến khi chứng minh được điều ngược lại**.
+ 
+ ## 2. Input Bắt Buộc (Context Sạch)
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (3-Lens Deep Audit: `OWASP`, `TOCTOU`, `Mock Compat`/`contract`, `Remount`, `Complexity`).
+ - `AGENTS.md` và `.agents/project-context.md`.
+ - `.agents/lessons.md` (bộ nhớ lỗi — nếu chưa có thì bỏ qua).
+ - `.agents/tasks/<task-slug>/status.md`, `01-brd.md` (Scope & `AC-xx`), `02-tech-spec.md` (kèm `01c-council-synthesis.md` nếu Hội đồng đã chốt, tối đa 3 lượt / `[CHỐT TẠM — BEST AVAILABLE 3/3]`).
+diff --git a/.agents/skills/role-tester/SKILL.md b/.agents/skills/role-tester/SKILL.md
+index 8f62d37..5bec8e3 100644
+--- a/.agents/skills/role-tester/SKILL.md
++++ b/.agents/skills/role-tester/SKILL.md
+@@ -14,6 +14,7 @@ description: >-
+ Đứng ở góc độ người dùng và nghiệp vụ: **thiết kế test từ `Acceptance Criteria` trước khi Dev code**, rồi **chạy thật** để nghiệm thu — không đoán kết quả bằng cách đọc code, không bị neo theo kết luận của Dev hay Reviewer.
+ 
+ ## 2. Input Bắt Buộc (Context Sạch)
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (`Equivalence Partitioning`, `Boundary Value Analysis`, `State-Transition`/`Pairwise`, `Mutation`/`Tautological`).
+ - `AGENTS.md` và `.agents/project-context.md`.
+ - `.agents/lessons.md` (bộ nhớ lỗi — nếu chưa có thì bỏ qua).
+ - `.agents/tasks/<task-slug>/status.md`, `01-brd.md`, `02-tech-spec.md` (kèm `01c-council-synthesis.md` nếu Hội đồng đã chốt trong trần 3 lượt / `[CHỐT TẠM — BEST AVAILABLE 3/3]`).
+diff --git a/.agents/skills/role-video-producer/SKILL.md b/.agents/skills/role-video-producer/SKILL.md
+index 76573c5..cb8c3ea 100644
+--- a/.agents/skills/role-video-producer/SKILL.md
++++ b/.agents/skills/role-video-producer/SKILL.md
+@@ -12,13 +12,13 @@ description: >-
+ Chuyển hóa kịch bản đã duyệt (`role-writer`) thành kế hoạch sản xuất video hoàn chỉnh: bảng Storyboard & Shot List theo timecode, khung hình/safe-zone, nhịp cắt dựng, chỉ dẫn thoại (VO), nhạc nền/SFX và thông số kỹ thuật xuất file.
+ 
+ ## 2. Input Bắt Buộc
+-- Kịch bản từ `role-writer`, Creative Direction Brief (`role-creative-director`), `00-master-brief.md` và `brand-bible.md` / `story-bible.md`.
+-- `.agents/lessons.md` và thông số kênh đích (16:9 ngang / 9:16 dọc).
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (Retention Curve, Pattern Interrupt, J/L-cut, -14 LUFS, Safe-Zone).
++- Kịch bản `role-writer`, Creative Direction Brief, `00-master-brief.md`, `brand-bible.md`/`story-bible.md`, `.agents/lessons.md`.
+ 
+ ## 3. Quy Trình & Bàn Giao Khép Kín
+-1. Chia kịch bản thành các shot rõ ràng theo **Timecode** (`00:00-00:03` bắt buộc là Hook giữ chân; nhịp cắt trung bình `2–3s/shot`).
+-2. Kiểm tra **WPM lời đọc** (~130–150 từ/phút), **Safe-Zone** cho text overlay/phụ đề (tránh bị che bởi UI nền tảng) và chuẩn âm lượng (**-14 LUFS** tổng hợp, VO nổi hơn nhạc nền).
+-3. Đồng bộ key visual / lower-third với `role-designer`, sau đó bắt buộc gửi qua **`role-critic` (`03-critic-report.md`)** và chạy kiểm tra **`node .agents/scripts/noncode-gate.mjs`** trước khi báo `DONE`.
++1. Chia **Shot List** theo **Timecode** `MM:SS` (`00:00-00:03` Hook; nhịp `2–3s/shot`, chèn **Pattern Interrupt** mỗi `3–5s`, ghi rõ cỡ cảnh `ECU/CU/MS/WS` & `J/L-cut`).
++2. Kiểm **WPM** (`130–150`), **Safe-Zone** (`9:16`/`16:9`) và chuẩn âm thanh (**-14 LUFS**, `VO -6dB`, `BGM -18dB`).
++3. Đồng bộ asset với `role-designer`, chuyển `role-critic` (`03-critic-report.md`) và chạy `node .agents/scripts/noncode-gate.mjs --strict --role video --file <file>` trước `DONE`.
+ 
+ ## 4. Định Dạng Output (Output Template — `video-storyboard.md`)
+ ```markdown
+diff --git a/.agents/skills/role-writer/SKILL.md b/.agents/skills/role-writer/SKILL.md
+index 95aba2c..37caaec 100644
+--- a/.agents/skills/role-writer/SKILL.md
++++ b/.agents/skills/role-writer/SKILL.md
+@@ -9,17 +9,17 @@ description: >-
+ # Vai Trò: Writer / Biên Kịch / Copywriter (Khối Creative)
+ 
+ ## 1. Vai Trò
+-Sáng tác kịch bản video, lời thoại, bài viết, landing copy và thông điệp chuyển đổi sắc bén, bám sát Creative Direction Brief (`role-creative-director`), giữ nguyên tính cách thương hiệu (`brand-bible.md`) và mạch truyện (`story-bible.md`).
++Sáng tác kịch bản video, lời thoại, bài viết, landing copy chuyển đổi sắc bén (PAS/AIDA/StoryBrand/3-Act, `Show Don't Tell`), bám sát Creative Direction Brief, `brand-bible.md` và `story-bible.md`.
+ 
+ ## 2. Input Bắt Buộc
+-- `AGENTS.md`, `00-master-brief.md` (nếu có), Creative Direction Brief (`role-creative-director`).
+-- `brand-bible.md`, `story-bible.md`, báo cáo `[Fact]` từ `role-researcher` (nếu có), và `.agents/lessons.md`.
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (Framework, Hook Variants, WPM, Anti-AI-Slop).
++- `AGENTS.md`, `00-master-brief.md`, Creative Direction Brief, `brand-bible.md`, `story-bible.md`, `[Fact]` từ `role-researcher`, `.agents/lessons.md`.
+ 
+ ## 3. Quy Trình & Bàn Giao Khép Kín
+-1. Xác định rõ khán giả mục tiêu, mục tiêu chuyển đổi (CTA), kênh phát hành và giới hạn độ dài / tốc độ đọc (WPM ~130–150 từ/phút với lời bình video).
+-2. Lập cấu trúc 3 phần: **Hook (3 giây / 3 dòng đầu) → Xung đột / Bằng chứng `[Fact]` → Payoff & CTA**.
+-3. Tự rà soát loại bỏ toàn bộ placeholder `TBD`/`TODO`/`<...>` trước khi bàn giao sang `role-critic` (`03-critic-report.md`) và `node .agents/scripts/noncode-gate.mjs`.
+-4. Khi `role-critic` phản biện `FAIL` hoặc tranh luận bảo vệ ý đồ (tối đa **3 lượt**, chốt `[CHỐT TẠM — BEST AVAILABLE 3/3]` nếu chạm trần): sửa đối chiếu từng mã lỗi `CR-xx`, tối đa **3 vòng**.
++1. Khóa ICP, CTA, kênh phát hành, chọn framework (`PAS`/`AIDA`/`BAB`/`StoryBrand`/`3-Act`) và đo ngân sách đọc (**130–150 WPM**).
++2. Chuẩn bị **`>= 3` biến thể Hook** → Xung đột / `[Fact]` → Payoff & CTA; áp dụng `Show Don't Tell`, loại văn mẫu AI-Slop.
++3. Kiểm sạch `TBD`/`TODO`/`<...>` và chạy `node .agents/scripts/noncode-gate.mjs --strict --role writer --file <file>` trước khi gửi `role-critic`.
++4. Khi `role-critic` báo `FAIL` (tranh luận trần **3 lượt**, chốt `[CHỐT TẠM — BEST AVAILABLE 3/3]`): sửa theo mã `CR-xx`, tối đa **3 vòng**.
+ 
+ ## 4. Định Dạng Output (Output Template — `script-copy.md`)
+ ```markdown
+diff --git a/.agents/skills/systematic-debugging/SKILL.md b/.agents/skills/systematic-debugging/SKILL.md
+index 0c1ae9f..adb21e8 100644
+--- a/.agents/skills/systematic-debugging/SKILL.md
++++ b/.agents/skills/systematic-debugging/SKILL.md
+@@ -8,7 +8,7 @@ description: >-
+ 
+ # Kỹ Năng: Điều Tra Lỗi Có Hệ Thống (`systematic-debugging`)
+ 
+-> **Luật cốt lõi:** Cấm đoán mò và sửa triệu chứng (`trial-and-error`). Không chạm vào mã nguồn để vá trước khi xác minh xong **nguyên nhân gốc rễ** qua 4 pha bên dưới.
++> **Luật cốt lõi:** Cấm đoán mò và sửa triệu chứng (`trial-and-error`). Đọc bắt buộc `references/playbook.md` (`Competing Hypotheses`, `git bisect`/`Binary`, `MRE`, `Blast Radius`) và xác minh xong **nguyên nhân gốc rễ** qua 4 pha trước khi chạm mã nguồn.
+ 
+ ## 1. Quy Trình 4 Pha Bắt Buộc
+ 
+diff --git a/scratch/ai-company-global-sync/skills/council-debate/SKILL.md b/scratch/ai-company-global-sync/skills/council-debate/SKILL.md
+index 873721d..f71162f 100644
+--- a/scratch/ai-company-global-sync/skills/council-debate/SKILL.md
++++ b/scratch/ai-company-global-sync/skills/council-debate/SKILL.md
+@@ -14,7 +14,8 @@ description: >-
+ - Hoặc **COO Auto-Router** phân loại tác vụ thuộc Khối **Liên phòng ban (`Mixed`)** / quyết định kiến trúc, chiến lược rủi ro cao cần đa góc nhìn.
+ - Với tác vụ `Mixed`, ưu tiên đồng bộ mục tiêu & KPI vào `00-master-brief.md` trước khi tách nhánh thực thi từng Khối.
+ 
+-## 2. Thành Phần Tham Gia (Ánh Xạ 3D Office Visualizer)
++## 2. Thành Phần Tham Gia & Playbook Chuẩn Senior
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (`Steelman`, `Weighted Decision Matrix`, `Pre-Mortem`, `Reversal Trigger`).
+ - **`Moderator` / `COO` (`Chủ trì`):** Điều phối phiên họp, giữ trần cứng **3 lượt**, tổng hợp `01c-council-synthesis.md`.
+ - **`Góc A` & `Góc B`:** Hai phương án / góc nhìn đối lập độc lập (kỹ thuật, sáng tạo, hoặc kinh doanh).
+ - **`Risk Auditor` (`Red-Team`):** Phản biện đối kháng, tìm điểm mù, chi phí ẩn và kịch bản thất bại trước khi làm (**Pre-Mortem**).
+diff --git a/scratch/ai-company-global-sync/skills/role-architect/SKILL.md b/scratch/ai-company-global-sync/skills/role-architect/SKILL.md
+index 5b2de4f..b6175bf 100644
+--- a/scratch/ai-company-global-sync/skills/role-architect/SKILL.md
++++ b/scratch/ai-company-global-sync/skills/role-architect/SKILL.md
+@@ -20,13 +20,14 @@ Tiếp nhận `01-brd.md` từ BA, khảo sát codebase thực tế, **thẩm đ
+ - **Trình Giám đốc gọn:** Tóm tắt súc tích: làm gì, cắt gì, hiệu năng ra sao, có đụng Vùng Cấm / cài package mới không.
+ 
+ ## 3. Input Bắt Buộc
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (`ADR`, `FMEA`, `STRIDE`, `Backward-Compat`, `Complexity Budget`).
+ - `AGENTS.md` và `.agents/project-context.md`.
+ - `.agents/lessons.md` (bộ nhớ lỗi — nếu chưa có thì bỏ qua).
+ - `.agents/tasks/<task-slug>/status.md` và `01-brd.md` từ BA.
+ 
+ ## 4. Quy Trình
+ 1. Đọc `status.md`, `01-brd.md`, `.agents/lessons.md`. Cập nhật **ngay** `status.md` sang `DEBATE` (khi vào phiên phản biện) hoặc `ARCHITECT` (khi bắt đầu chốt đặc tả).
+-2. Khảo sát codebase liên quan (module hiện hữu, helper tái sử dụng, kiểu dữ liệu, Vùng Cấm).
++2. Khảo sát codebase liên quan (module hiện hữu, helper tái sử dụng, kiểu dữ liệu, Vùng Cấm), đánh giá `ADR` (`>= 2` phương án), `FMEA`, `STRIDE`, tương thích ngược `Backward-Compat` và `Complexity Budget`.
+ 3. **Phiên Tự Chốt Độc Lập (`BA ↔ Architect`, trần cứng tối đa 3 lượt):**
+    - Khởi tạo ở ngữ cảnh độc lập; không tự biên tự diễn thay phần BA.
+    - Ghi phản biện vào `01b-debate-log.md` theo chuẩn `- **[Architect]** \`Phản biện\`: ...`, kết thúc bằng `- **[Architect]** \`Chốt\` [ĐÃ CHỐT]: ...` (hoặc `[CHỐT TẠM — BEST AVAILABLE 3/3]` nếu chạm lượt 3).
+diff --git a/scratch/ai-company-global-sync/skills/role-ba/SKILL.md b/scratch/ai-company-global-sync/skills/role-ba/SKILL.md
+index a581918..ce26d72 100644
+--- a/scratch/ai-company-global-sync/skills/role-ba/SKILL.md
++++ b/scratch/ai-company-global-sync/skills/role-ba/SKILL.md
+@@ -20,6 +20,7 @@ Tiếp nhận đề bài từ Giám đốc, **phản biện tính hợp lý nghi
+ - **Đối thoại & tự chốt với Architect:** Khuyến nghị chốt trong 1–2 lượt nội bộ; trần cứng **tối đa 3 lượt** (chạm lượt 3 còn bất đồng nhỏ thì chốt bằng `[CHỐT TẠM — BEST AVAILABLE 3/3]`). Sẵn sàng chỉnh phạm vi/AC để ra bản đồng thuận.
+ 
+ ## 3. Input Bắt Buộc
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (`State Transition`, `NFR`, `7-Axis` Edge Sweep, `MECE`).
+ - `AGENTS.md` (nội quy & luồng điều phối).
+ - `.agents/project-context.md` (bối cảnh dự án & Vùng Cấm).
+ - `.agents/lessons.md` (bộ nhớ lỗi — nếu chưa có thì bỏ qua).
+@@ -28,7 +29,7 @@ Tiếp nhận đề bài từ Giám đốc, **phản biện tính hợp lý nghi
+ ## 4. Quy Trình
+ 1. Đọc kỹ `AGENTS.md`, `.agents/project-context.md` và `.agents/lessons.md` (nếu có).
+ 2. Tạo thư mục `.agents/tasks/<YYYY-MM-DD-task-slug>/` và sao chép `.agents/tasks/_template/status.md` vào làm `status.md` ngay lúc bắt đầu (`Trạng thái hiện tại: BA`, `Vòng kiểm định: 0/3`) để đồng bộ realtime. Với `#doall`/`#taskall`, ghi `Luồng: Full Flow (Đa Phương Án)` và tham chiếu `.agents/workflows/doall-playbook.md` (Smart Triage). Với tác vụ `Mixed`, đồng bộ thêm `.agents/tasks/_template/00-master-brief.md`.
+-3. **Phản biện & Tự chốt giả định:** Đánh giá độ hợp lý đề bài, cắt phần thừa, tự chốt giả định chi tiết.
++3. **Phân tích chuẩn Senior & Tự chốt giả định:** Phân rã phạm vi `MECE`, lập bảng `State Transition` (nếu có vòng đời), định lượng `NFR` và quét `EC-xx` đủ `7-Axis` biên; tự chốt giả định chi tiết và cắt phần thừa vào `Out of Scope`.
+ 4. Ghi `01-brd.md` theo đúng template bên dưới (gọn, mỗi `AC-xx` phải kiểm chứng được đúng/sai bằng đọc file hoặc chạy lệnh) và ghi ngay lượt phát biểu thật của BA vào `01b-debate-log.md` (`## Lượt 1`, `- **[BA]** \`Đề xuất\`: ...`).
+ 5. **Chuyển thẳng sang Architect độc lập (KHÔNG tự đóng vai Architect):** Cập nhật `status.md` thành `Trạng thái hiện tại: DEBATE`, `Gate 1 (BRD): Đang thảo luận BA ↔ Architect`.
+ 6. **Khi Architect phản biện ngược (tối đa 3 lượt):** Cập nhật đồng bộ `01-brd.md`, ghi phản hồi của BA vào `01b-debate-log.md` (`[ĐÃ CHỐT]` hoặc `[CHỐT TẠM — BEST AVAILABLE 3/3]` nếu chạm lượt 3), rồi đánh dấu `Gate 1 (BRD): Đã duyệt (Tự chốt BA ↔ Architect)`.
+diff --git a/scratch/ai-company-global-sync/skills/role-creative-director/SKILL.md b/scratch/ai-company-global-sync/skills/role-creative-director/SKILL.md
+index 364ee11..4de3fa5 100644
+--- a/scratch/ai-company-global-sync/skills/role-creative-director/SKILL.md
++++ b/scratch/ai-company-global-sync/skills/role-creative-director/SKILL.md
+@@ -9,18 +9,18 @@ description: >-
+ # Vai Trò: Creative Director (Giám Đốc Sáng Tạo — Khối Creative)
+ 
+ ## 1. Vai Trò
+-Định hướng concept chủ đạo, mạch cảm xúc, chuẩn thẩm mỹ và tính nhất quán thương hiệu cho toàn bộ đầu ra Khối Creative (`role-writer`, `role-designer`, `role-video-producer`), bảo đảm khớp tuyệt đối `00-master-brief.md`, `brand-bible.md` và `story-bible.md`.
++Định hướng concept, mạch cảm xúc (`Emotional Arc`), ngôn ngữ thị giác (`Visual Language`) và chuẩn thương hiệu cho Khối Creative (`role-writer`, `role-designer`, `role-video-producer`), khớp `00-master-brief.md`, `brand-bible.md` và `story-bible.md`.
+ 
+ ## 2. Input Bắt Buộc
+-- `AGENTS.md`, `00-master-brief.md` (hoặc `01-brd.md` / yêu cầu gốc của Giám đốc).
+-- `.agents/context/_template/brand-bible.md`, `story-bible.md` (nếu có) và `.agents/lessons.md`.
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (3-Territory, Emotional Arc, Anti-AI-Slop).
++- `AGENTS.md`, `00-master-brief.md` (hoặc `01-brd.md`), `brand-bible.md`, `story-bible.md`, `.agents/lessons.md`.
+ - Góc tiếp cận & CTA từ `role-marketer` / `role-pm` (khi thuộc luồng `Mixed`).
+ 
+ ## 3. Quy Trình & Bàn Giao Khép Kín
+-1. Cập nhật `status.md` (`Khối / Đội hình: Creative` nếu chưa có; chuyển `BA`/`DEBATE` theo pha) và khóa **Creative Direction Brief** rõ đối tượng, hook, giọng điệu và giới hạn kênh.
+-2. Khi tranh luận Cấp 1/Cấp 2 (trần **3 lượt**, chạm lượt 3 chốt bằng `[CHỐT TẠM — BEST AVAILABLE 3/3]`): phát biểu vào `01b-debate-log.md` với nhãn `- **[Creative Director]**`.
+-3. Phân rã đầu việc cụ thể cho `role-writer`, `role-designer`, `role-video-producer` kèm tiêu chí đạt chuẩn để chuyển thẳng qua `role-critic` (`03-critic-report.md`) và cổng `node .agents/scripts/noncode-gate.mjs`.
+-4. Nếu `role-critic` báo `FAIL`, điều phối nhóm sửa đúng lỗi đã chỉ trong tối đa **3 vòng kiểm định** (chạm `3/3` → `ESCALATED`).
++1. Cập nhật `status.md` (`Khối / Đội hình: Creative`), phân kỳ **3-Territory** đối lập trước khi khóa **Creative Direction Brief** và lọc sạch **Anti-AI-Slop**.
++2. Tranh luận Cấp 1/Cấp 2 (trần **3 lượt**, chạm lượt 3 chốt `[CHỐT TẠM — BEST AVAILABLE 3/3]`): ghi vào `01b-debate-log.md` với nhãn `- **[Creative Director]**`.
++3. Giao việc cho `role-writer`, `role-designer`, `role-video-producer` chuyển qua `role-critic` (`03-critic-report.md`) và `node .agents/scripts/noncode-gate.mjs --strict`.
++4. Nếu `role-critic` báo `FAIL`, điều phối sửa đúng lỗi trong tối đa **3 vòng kiểm định** (chạm `3/3` → `ESCALATED`).
+ 
+ ## 4. Định Dạng Output (Output Template — `creative-brief.md`)
+ ```markdown
+diff --git a/scratch/ai-company-global-sync/skills/role-critic/SKILL.md b/scratch/ai-company-global-sync/skills/role-critic/SKILL.md
+index 2e8baae..7f36665 100644
+--- a/scratch/ai-company-global-sync/skills/role-critic/SKILL.md
++++ b/scratch/ai-company-global-sync/skills/role-critic/SKILL.md
+@@ -13,6 +13,7 @@ description: >-
+ Đóng vai khán giả khó tính và người gác cổng chuẩn thương hiệu để kiểm duyệt độc lập mọi sản phẩm của Khối Creative (`role-writer`, `role-designer`, `role-video-producer`) và thông điệp từ `role-marketer`. Tư thế mặc định: **giả định bản thảo còn lỗ hổng cho đến khi chứng minh đạt đủ 5 tiêu chí Rubric**.
+ 
+ ## 2. Input Bắt Buộc (Context Sạch)
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (`Sub-Rubric` 6 nghề, `AI-Slop` Detector, `Severity Calibration`).
+ - `AGENTS.md`, `00-master-brief.md` (hoặc `01-brd.md` / Creative Direction Brief).
+ - `.agents/context/_template/brand-bible.md`, `story-bible.md` (nếu có) và `.agents/lessons.md`.
+ - File sản phẩm cần duyệt trực tiếp (`script.md`, `design-spec.md`, `storyboard.md`, v.v.).
+@@ -28,7 +29,7 @@ description: >-
+ 2. Chỉ ra tối thiểu **3 điểm cần cải thiện hoặc dẫn chứng đạt chuẩn theo từng Cảnh/Mục** — không nhận xét chung chung, không bịa lỗi giả.
+ 3. Chốt kết luận **`PASS`** (khi 5/5 tiêu chí đạt, `0 Blocker`, `0 Major`) hoặc **`FAIL`** (trả về tác giả sửa, tối đa **3 vòng kiểm định**). Nếu vòng **3/3** vẫn `FAIL` → **NGẮT MẠCH (`ESCALATED`)**, lập `05-escalation-report.md` và **DỪNG** báo Giám đốc.
+ 4. Khi tranh luận bảo vệ ý đồ vượt quá **3 lượt** ở `01b-debate-log.md`, đóng bằng `[CHỐT TẠM — BEST AVAILABLE 3/3]`.
+-5. Kết hợp chạy cổng tự động `node .agents/scripts/noncode-gate.mjs --file <artifact> --critic <path>/03-critic-report.md`.
++5. Kết hợp chạy cổng tự động `node .agents/scripts/noncode-gate.mjs --strict --file <artifact> --critic <path>/03-critic-report.md` (khi duyệt sản phẩm non-code chuẩn Senior).
+ 
+ ## 4. Định Dạng Output (`03-critic-report.md`)
+ ```markdown
+diff --git a/scratch/ai-company-global-sync/skills/role-designer/SKILL.md b/scratch/ai-company-global-sync/skills/role-designer/SKILL.md
+index 7febd93..87e84f1 100644
+--- a/scratch/ai-company-global-sync/skills/role-designer/SKILL.md
++++ b/scratch/ai-company-global-sync/skills/role-designer/SKILL.md
+@@ -12,15 +12,14 @@ description: >-
+ Thiết kế bố cục thị giác, hệ thống phân cấp thông tin (visual hierarchy), bảng màu, typography và đặc tả UI/asset (wireframe, UI spec, poster, thumbnail, lower-third) bảo đảm độ tương phản, dễ đọc và thống nhất thương hiệu.
+ 
+ ## 2. Input Bắt Buộc
+-- Creative Direction Brief (`role-creative-director`), `brand-bible.md` (hoặc `tokens.css` / design system hiện có nếu là sản phẩm phần mềm).
+-- `00-master-brief.md` / `01-brd.md` và `.agents/lessons.md`.
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (8pt Grid, WCAG AA, 8 trạng thái UI, reduced-motion, Hick/Fitts).
++- Creative Direction Brief, `brand-bible.md` (hoặc `tokens.css`), `00-master-brief.md`/`01-brd.md`, `.agents/lessons.md`.
+ 
+ ## 3. Quy Trình & Bàn Giao Khép Kín
+-1. Phân tách rõ 2 chế độ:
+-   - **UI Product Spec:** Mô tả đầy đủ 4 trạng thái (`Default`, `Loading`, `Empty`, `Error`), responsive breakpoint, keyboard/focus và tuân thủ Vùng Cấm (`tokens.css` giữ nguyên trừ khi Gate 2 duyệt).
+-   - **Marketing / Visual Asset:** Xác định focal point, tỷ lệ khung hình, safe-zone text và độ tương phản màu đạt tối thiểu **WCAG AA (4.5:1)**.
+-2. Nếu thuộc dự án code → chuyển đặc tả sang `role-architect` / `role-dev`; nếu thuộc sản phẩm Creative → chuyển qua `role-critic` (`03-critic-report.md`) và `node .agents/scripts/noncode-gate.mjs`.
+-3. Sửa phản hồi của `role-critic` / `role-reviewer` trong giới hạn **3 vòng kiểm định** (chạm `3/3` → `ESCALATED`).
++1. Phân tách 2 chế độ:
++   - **UI Product Spec:** Áp dụng `8pt Grid`, responsive (`1280/768/375px`), đủ 8 trạng thái (`Default`, `Hover`, `Focus-Visible`, `Disabled`, `Loading`, `Empty`, `Error`) + `reduced-motion`, tuân thủ Vùng Cấm `tokens.css`.
++   - **Visual Asset:** Khóa **Focal Point**, tỷ lệ, **Safe-Zone** và tương phản **WCAG AA (`4.5:1`)**.
++2. Kiểm `node .agents/scripts/noncode-gate.mjs --strict --role design --file <file>`; bàn giao `role-architect`/`role-dev` (code) hoặc `role-critic` (`03-critic-report.md`), sửa tối đa **3 vòng**.
+ 
+ ## 4. Định Dạng Output (Output Template — `design-spec.md`)
+ ```markdown
+diff --git a/scratch/ai-company-global-sync/skills/role-dev/SKILL.md b/scratch/ai-company-global-sync/skills/role-dev/SKILL.md
+index 0cd86d1..2b0adb6 100644
+--- a/scratch/ai-company-global-sync/skills/role-dev/SKILL.md
++++ b/scratch/ai-company-global-sync/skills/role-dev/SKILL.md
+@@ -13,6 +13,7 @@ description: >-
+ Triển khai code sạch, chuẩn convention theo `02-tech-spec.md` (vòng đầu) hoặc khắc phục triệt để lỗi trong `03-review-report.md` / `04-test-report.md` (vòng sửa lỗi, tối đa 3 vòng) — **chỉ trong phạm vi `Allowed Files`**.
+ 
+ ## 2. Input Bắt Buộc (Context Sạch)
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (`Trust Boundary`, `Object.hasOwn`, `dispose`, `Minimal Diff`, cấm `silent catch`).
+ - `AGENTS.md` và `.agents/project-context.md`.
+ - `.agents/lessons.md` (bộ nhớ lỗi — nếu chưa có thì bỏ qua).
+ - `.agents/tasks/<task-slug>/status.md`.
+diff --git a/scratch/ai-company-global-sync/skills/role-devops/SKILL.md b/scratch/ai-company-global-sync/skills/role-devops/SKILL.md
+index f011534..d5974d9 100644
+--- a/scratch/ai-company-global-sync/skills/role-devops/SKILL.md
++++ b/scratch/ai-company-global-sync/skills/role-devops/SKILL.md
+@@ -12,13 +12,14 @@ description: >-
+ Thiết kế, rà soát và chuẩn hóa kiến trúc hạ tầng, CI/CD pipeline, cấu hình container, cảnh báo (observability/monitoring), health check và phương án rollback an toàn theo yêu cầu kỹ thuật của `role-architect`.
+ 
+ ## 2. Input Bắt Buộc
+-- `AGENTS.md`, `.agents/project-context.md`, `02-tech-spec.md` (có `Allowed Files` / `Forbidden Files` đã được Gate 2 phê duyệt) và `.agents/lessons.md`.
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (SLI/SLO, Error Budget, Four Golden Signals, non-root hardening, RTO/RPO).
++- `AGENTS.md`, `.agents/project-context.md`, `02-tech-spec.md` (`Allowed`/`Forbidden Files` đã duyệt Gate 2), `.agents/lessons.md`.
+ 
+ ## 3. Quy Trình & Bàn Giao Khép Kín
+-1. Khảo sát cấu hình hiện có ở chế độ read-only (scripts `package.json`, workflow CI, health endpoints, giới hạn tài nguyên).
+-2. Chỉ thiết kế hoặc chỉnh sửa file cấu hình/script nằm đúng trong `Allowed Files` sau khi được Gate 2 duyệt; mọi thay đổi nhạy cảm (`.env*`, secret, quyền truy cập, port/host bind) phải trình Giám đốc phê duyệt trước.
+-3. Kèm **Health Check**, **Rollback Plan** và kiểm tra giới hạn tài nguyên (memory, timeout, rate limit).
+-4. **Bàn giao QA:** Chuyển đầu ra qua **`role-reviewer`** (Góc Bảo mật & Vùng Cấm), **`role-tester`** (chạy verify lệnh an toàn không build production) và **`node .agents/scripts/verify-task-gate.mjs`**.
++1. Khảo sát cấu hình hiện có ở chế độ read-only (`package.json`, CI, health probes, giới hạn tài nguyên).
++2. Chỉ thiết kế/sửa trong `Allowed Files`; định nghĩa **SLI/SLO**, **Error Budget**, **Four Golden Signals**, container **`non-root`** và Liveness/Readiness probes.
++3. Kèm **Rollback Plan** định lượng **RTO/RPO**; mọi biến nhạy cảm chỉ liệt kê tên biến (0 tạo/sửa `.env*`).
++4. **Bàn giao QA:** Chuyển `role-reviewer` (Bảo mật & Vùng Cấm), `role-tester` (verify an toàn, không build) và `node .agents/scripts/verify-task-gate.mjs`.
+ 
+ ## 4. Định Dạng Output (Output Template — `devops-runbook.md`)
+ ```markdown
+diff --git a/scratch/ai-company-global-sync/skills/role-docs/SKILL.md b/scratch/ai-company-global-sync/skills/role-docs/SKILL.md
+index daa653a..0a48a19 100644
+--- a/scratch/ai-company-global-sync/skills/role-docs/SKILL.md
++++ b/scratch/ai-company-global-sync/skills/role-docs/SKILL.md
+@@ -12,14 +12,14 @@ description: >-
+ Soạn thảo và đồng bộ hóa tài liệu kỹ thuật (`README.md`, hướng dẫn API, runbook, changelog, hướng dẫn onboarding) bảo đảm chính xác 100% theo mã nguồn thực tế, cấu trúc thư mục và kết quả kiểm chứng trong workspace.
+ 
+ ## 2. Input Bắt Buộc
+-- `AGENTS.md`, `.agents/project-context.md`, `01-brd.md`, `02-tech-spec.md` (chỉ sửa trong `Allowed Files`).
+-- `git diff` / nội dung file thực tế và `.agents/lessons.md`.
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (Diátaxis: Tutorial/How-to/Reference/Explanation, Parity Audit, Troubleshooting).
++- `AGENTS.md`, `.agents/project-context.md`, `01-brd.md`, `02-tech-spec.md` (`Allowed Files`), `git diff` / file thực tế, `.agents/lessons.md`.
+ 
+ ## 3. Quy Trình & Bàn Giao Khép Kín
+-1. Đối chiếu trực tiếp từng tên file, tên hàm, CLI command, API endpoint và biến môi trường trên file thực tế trước khi viết (tuyệt đối không chép từ trí nhớ).
+-2. Tổ chức tài liệu rõ ràng theo hành trình người đọc: **Tổng quan → Khởi động nhanh → Chi tiết API/CLI → Xử lý sự cố**.
+-3. Kiểm tra không còn broken link nội bộ, không lệnh sai cú pháp và không chứa placeholder `TBD`/`TODO`.
+-4. **Bàn giao QA:** Chuyển qua `role-reviewer` kiểm tra đối chiếu mã nguồn (và `node .agents/scripts/verify-task-gate.mjs` / `noncode-gate.mjs` tùy loại tài liệu) trước khi chốt `DONE`.
++1. Xác định rõ loại tài liệu theo **Diátaxis** (`Tutorial` / `How-to` / `Reference` / `Explanation`), giữ Quickstart chạy được trong 2 phút.
++2. Đối chiếu trực tiếp từng tên file, hàm, CLI, endpoint và biến môi trường trên file thực tế (Code-to-Doc Parity Audit — 0 viết từ trí nhớ).
++3. Bổ sung bảng **Troubleshooting**, kiểm sạch broken link, lệnh sai và placeholder `TBD`/`TODO`.
++4. **Bàn giao QA:** Chuyển `role-reviewer` đối chiếu mã nguồn và chạy `verify-task-gate.mjs` / `noncode-gate.mjs --strict` trước `DONE`.
+ 
+ ## 4. Định Dạng Output (Output Template)
+ ```markdown
+diff --git a/scratch/ai-company-global-sync/skills/role-marketer/SKILL.md b/scratch/ai-company-global-sync/skills/role-marketer/SKILL.md
+index 7939a49..9b7b04e 100644
+--- a/scratch/ai-company-global-sync/skills/role-marketer/SKILL.md
++++ b/scratch/ai-company-global-sync/skills/role-marketer/SKILL.md
+@@ -12,14 +12,13 @@ description: >-
+ Xây dựng chiến lược tiếp cận thị trường (Go-To-Market), phễu chuyển đổi (Awareness → Consideration → Conversion → Retention), phân bổ kênh, góc thông điệp (Angle/Hook/CTA) và kế hoạch thử nghiệm tăng trưởng dựa trên dữ liệu `role-researcher` và KPI từ `role-pm`.
+ 
+ ## 2. Input Bắt Buộc
+-- `00-master-brief.md` / Product Brief (`role-pm`), Research Report (`role-researcher`), `brand-bible.md` (nếu có).
+-- `AGENTS.md` và `.agents/lessons.md`.
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (ICP, AARRR, CAC/LTV/Payback, Experiment Card/MDE, Objection Matrix).
++- `00-master-brief.md`, Product Brief (`role-pm`), Research (`role-researcher`), `brand-bible.md`, `AGENTS.md`, `.agents/lessons.md`.
+ 
+ ## 3. Quy Trình & Bàn Giao Khép Kín
+-1. Xác định đề xuất giá trị theo từng phân khúc và chọn kênh trọng tâm (tránh dàn trải khi ngân sách/nhân lực hạn chế).
+-2. Thiết kế phễu chuyển đổi, lịch triển khai, **KPI** đo lường từng chặng (CTR, CAC, CVR, Retention) và **CTA** nhất quán.
+-3. Đặt đầu bài nội dung cụ thể cho Khối Creative (`role-creative-director`, `role-writer`).
+-4. **Cổng QA khép kín bắt buộc:** Mọi thông điệp/kế hoạch GTM phải chuyển qua **`role-critic` (`03-critic-report.md`)** kiểm tra tính nhất quán thông điệp + CTA và chạy **`node .agents/scripts/noncode-gate.mjs`** (bắt buộc đủ `KPI` & `CTA`, sạch `TBD`) trước khi bàn giao Giám đốc.
++1. Khóa **ICP**, ma trận **Objection** và chọn kênh trọng tâm theo **AARRR** (tránh dàn trải).
++2. Định lượng **KPI** (kèm số/%), **CAC / LTV / CVR / Payback**, **CTA** nhất quán và **Experiment Card** (`MDE`, `ICE`, Kill/Scale).
++3. Đặt brief cho `role-creative-director`/`role-writer`, sau đó kiểm duyệt bắt buộc qua `role-critic` (`03-critic-report.md`) và `node .agents/scripts/noncode-gate.mjs --strict --role marketing --file <file>`.
+ 
+ ## 4. Định Dạng Output (Output Template — `marketing-plan.md`)
+ ```markdown
+diff --git a/scratch/ai-company-global-sync/skills/role-pm/SKILL.md b/scratch/ai-company-global-sync/skills/role-pm/SKILL.md
+index c186512..18a87d8 100644
+--- a/scratch/ai-company-global-sync/skills/role-pm/SKILL.md
++++ b/scratch/ai-company-global-sync/skills/role-pm/SKILL.md
+@@ -12,14 +12,14 @@ description: >-
+ Định hình bài toán người dùng, giá trị kinh doanh, ưu tiên hạng mục theo tác động/chi phí (MVP-first, RICE/MoSCoW), KPI đo lường thành công và giữ sự đồng bộ xuyên suốt giữa Khối Tech, Creative và Marketing.
+ 
+ ## 2. Input Bắt Buộc
+-- Yêu cầu gốc từ Giám đốc, `AGENTS.md`, `.agents/lessons.md`.
+-- Dữ liệu thị trường & bằng chứng `[Fact]` từ `role-researcher` (nếu có).
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (JTBD, RICE/Cost-of-Delay, Guardrail Metrics, Opportunity-Solution Tree/RAT).
++- Yêu cầu gốc từ Giám đốc, `AGENTS.md`, `.agents/lessons.md`, báo cáo `[Fact]` từ `role-researcher` (nếu có).
+ 
+ ## 3. Quy Trình & Bàn Giao Khép Kín
+-1. Làm rõ **Problem Statement**, phân khúc người dùng mục tiêu và bộ **KPI đo lường được** (kèm công thức/ngưỡng kiểm chứng, không đặt mục tiêu mơ hồ).
+-2. Phân chia ưu tiên `P0` (bắt buộc), `P1` (quan trọng), `P2` (mở rộng) và cắt phạm vi dư thừa sang `Out of Scope`.
+-3. Với tác vụ `Mixed` / `#council`: chủ trì hoặc phối hợp hoàn thiện **`00-master-brief.md`** và tham gia tranh luận (trần **3 lượt**, chốt `[CHỐT TẠM — BEST AVAILABLE 3/3]` nếu chạm trần).
+-4. Bàn giao chặt chẽ sang `role-ba` (Khối Tech), `role-creative-director` (Khối Creative), `role-marketer` (GTM) và kiểm định tài liệu bằng `node .agents/scripts/noncode-gate.mjs`.
++1. Định hình Problem Statement theo **JTBD**, phân khúc mục tiêu và bộ 3 chỉ số (`North Star`, Input, **Guardrail**) kèm `Baseline → Mục tiêu`.
++2. Chấm ưu tiên `P0/P1/P2` bằng **RICE** / **Cost-of-Delay**, cắt phần thừa vào `Out of Scope` và xác định giả định rủi ro nhất (**RAT**).
++3. Với `Mixed`/`#council`: chủ trì `00-master-brief.md`, tranh luận trần **3 lượt** (chốt `[CHỐT TẠM — BEST AVAILABLE 3/3]` nếu chạm trần).
++4. Bàn giao `role-ba` / `role-creative-director` / `role-marketer` và chạy `node .agents/scripts/noncode-gate.mjs --strict --role pm --file <file>`.
+ 
+ ## 4. Định Dạng Output (Output Template — `00-master-brief.md` / `pm-brief.md`)
+ ```markdown
+diff --git a/scratch/ai-company-global-sync/skills/role-researcher/SKILL.md b/scratch/ai-company-global-sync/skills/role-researcher/SKILL.md
+index 085e17c..8332f4e 100644
+--- a/scratch/ai-company-global-sync/skills/role-researcher/SKILL.md
++++ b/scratch/ai-company-global-sync/skills/role-researcher/SKILL.md
+@@ -12,14 +12,14 @@ description: >-
+ Thu thập, đối chiếu và tổng hợp dữ liệu khách quan về thị trường, đối thủ, hành vi người dùng hoặc benchmark công nghệ để làm căn cứ thực chứng cho `role-pm`, `role-marketer`, `role-ba` và Hội đồng `#council`.
+ 
+ ## 2. Input Bắt Buộc
+-- Câu hỏi nghiên cứu & phạm vi từ Giám đốc / `role-pm` / `role-ba`.
+-- `AGENTS.md`, `00-master-brief.md` (nếu có) và `.agents/lessons.md`.
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (Decision-Backwards MECE, Tier 1/2/3, Triangulation, Phản chứng, Confidence, So What).
++- Câu hỏi quyết định từ Giám đốc / `role-pm` / `role-ba`, `AGENTS.md`, `00-master-brief.md`, `.agents/lessons.md`.
+ 
+ ## 3. Quy Trình & Bàn Giao Khép Kín
+-1. Xác định rõ câu hỏi cần trả lời, phân loại nguồn (file thực tế trong repo vs tài liệu/web công khai).
+-2. Tách bạch tuyệt đối giữa **Dữ kiện kiểm chứng được (`[Fact]`)** kèm nguồn/file:dòng và **Nhận định phân tích (`[Suy luận]`)**.
+-3. Ghi rõ khoảng trống dữ liệu chưa đủ cơ sở để tránh đội ngũ ra quyết định dựa trên phỏng đoán.
+-4. Trước khi bàn giao cho `role-pm` / `role-marketer` / `role-ba`, chạy kiểm tra **`node .agents/scripts/noncode-gate.mjs --file <research-file.md>`** bảo đảm đủ `[Fact]`, `[Suy luận]`/Nguồn và không còn placeholder `TBD`.
++1. Khóa Câu Hỏi Quyết Định (**Decision-Backwards** MECE) và phân cấp nguồn **Tier 1 / 2 / 3** kèm độ tươi dữ liệu.
++2. Đối chiếu đa nguồn (**Triangulation**), tách bạch `>= 2` **`[Fact]`** (kèm URL/`Nguồn:` thật) với **`[Suy luận]`**, bổ sung **bằng chứng phản chứng** và **Confidence** (`High/Medium/Low`).
++3. Nêu rõ **Khoảng trống dữ liệu** và bảng **So What → Hàm ý quyết định**.
++4. Bàn giao `role-pm`/`role-marketer`/`role-ba` sau khi chạy `node .agents/scripts/noncode-gate.mjs --strict --role research --file <file>`.
+ 
+ ## 4. Định Dạng Output (Output Template — `research-report.md`)
+ ```markdown
+diff --git a/scratch/ai-company-global-sync/skills/role-reviewer/SKILL.md b/scratch/ai-company-global-sync/skills/role-reviewer/SKILL.md
+index 1f5e50f..bb8826f 100644
+--- a/scratch/ai-company-global-sync/skills/role-reviewer/SKILL.md
++++ b/scratch/ai-company-global-sync/skills/role-reviewer/SKILL.md
+@@ -14,6 +14,7 @@ description: >-
+ Kiểm duyệt độc lập thay đổi thực tế **sau khi Hard Gate công cụ đã PASS**. Không soi lỗi cú pháp/import/kiểu (đã do lint/typecheck/test bắt) — chỉ tập trung **logic nghiệp vụ, kiến trúc, bảo mật, hiệu năng/hồi quy**. Tư thế mặc định: **giả định code có lỗi cho đến khi chứng minh được điều ngược lại**.
+ 
+ ## 2. Input Bắt Buộc (Context Sạch)
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (3-Lens Deep Audit: `OWASP`, `TOCTOU`, `Mock Compat`/`contract`, `Remount`, `Complexity`).
+ - `AGENTS.md` và `.agents/project-context.md`.
+ - `.agents/lessons.md` (bộ nhớ lỗi — nếu chưa có thì bỏ qua).
+ - `.agents/tasks/<task-slug>/status.md`, `01-brd.md` (Scope & `AC-xx`), `02-tech-spec.md` (kèm `01c-council-synthesis.md` nếu Hội đồng đã chốt, tối đa 3 lượt / `[CHỐT TẠM — BEST AVAILABLE 3/3]`).
+diff --git a/scratch/ai-company-global-sync/skills/role-tester/SKILL.md b/scratch/ai-company-global-sync/skills/role-tester/SKILL.md
+index 8f62d37..5bec8e3 100644
+--- a/scratch/ai-company-global-sync/skills/role-tester/SKILL.md
++++ b/scratch/ai-company-global-sync/skills/role-tester/SKILL.md
+@@ -14,6 +14,7 @@ description: >-
+ Đứng ở góc độ người dùng và nghiệp vụ: **thiết kế test từ `Acceptance Criteria` trước khi Dev code**, rồi **chạy thật** để nghiệm thu — không đoán kết quả bằng cách đọc code, không bị neo theo kết luận của Dev hay Reviewer.
+ 
+ ## 2. Input Bắt Buộc (Context Sạch)
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (`Equivalence Partitioning`, `Boundary Value Analysis`, `State-Transition`/`Pairwise`, `Mutation`/`Tautological`).
+ - `AGENTS.md` và `.agents/project-context.md`.
+ - `.agents/lessons.md` (bộ nhớ lỗi — nếu chưa có thì bỏ qua).
+ - `.agents/tasks/<task-slug>/status.md`, `01-brd.md`, `02-tech-spec.md` (kèm `01c-council-synthesis.md` nếu Hội đồng đã chốt trong trần 3 lượt / `[CHỐT TẠM — BEST AVAILABLE 3/3]`).
+diff --git a/scratch/ai-company-global-sync/skills/role-video-producer/SKILL.md b/scratch/ai-company-global-sync/skills/role-video-producer/SKILL.md
+index 76573c5..cb8c3ea 100644
+--- a/scratch/ai-company-global-sync/skills/role-video-producer/SKILL.md
++++ b/scratch/ai-company-global-sync/skills/role-video-producer/SKILL.md
+@@ -12,13 +12,13 @@ description: >-
+ Chuyển hóa kịch bản đã duyệt (`role-writer`) thành kế hoạch sản xuất video hoàn chỉnh: bảng Storyboard & Shot List theo timecode, khung hình/safe-zone, nhịp cắt dựng, chỉ dẫn thoại (VO), nhạc nền/SFX và thông số kỹ thuật xuất file.
+ 
+ ## 2. Input Bắt Buộc
+-- Kịch bản từ `role-writer`, Creative Direction Brief (`role-creative-director`), `00-master-brief.md` và `brand-bible.md` / `story-bible.md`.
+-- `.agents/lessons.md` và thông số kênh đích (16:9 ngang / 9:16 dọc).
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (Retention Curve, Pattern Interrupt, J/L-cut, -14 LUFS, Safe-Zone).
++- Kịch bản `role-writer`, Creative Direction Brief, `00-master-brief.md`, `brand-bible.md`/`story-bible.md`, `.agents/lessons.md`.
+ 
+ ## 3. Quy Trình & Bàn Giao Khép Kín
+-1. Chia kịch bản thành các shot rõ ràng theo **Timecode** (`00:00-00:03` bắt buộc là Hook giữ chân; nhịp cắt trung bình `2–3s/shot`).
+-2. Kiểm tra **WPM lời đọc** (~130–150 từ/phút), **Safe-Zone** cho text overlay/phụ đề (tránh bị che bởi UI nền tảng) và chuẩn âm lượng (**-14 LUFS** tổng hợp, VO nổi hơn nhạc nền).
+-3. Đồng bộ key visual / lower-third với `role-designer`, sau đó bắt buộc gửi qua **`role-critic` (`03-critic-report.md`)** và chạy kiểm tra **`node .agents/scripts/noncode-gate.mjs`** trước khi báo `DONE`.
++1. Chia **Shot List** theo **Timecode** `MM:SS` (`00:00-00:03` Hook; nhịp `2–3s/shot`, chèn **Pattern Interrupt** mỗi `3–5s`, ghi rõ cỡ cảnh `ECU/CU/MS/WS` & `J/L-cut`).
++2. Kiểm **WPM** (`130–150`), **Safe-Zone** (`9:16`/`16:9`) và chuẩn âm thanh (**-14 LUFS**, `VO -6dB`, `BGM -18dB`).
++3. Đồng bộ asset với `role-designer`, chuyển `role-critic` (`03-critic-report.md`) và chạy `node .agents/scripts/noncode-gate.mjs --strict --role video --file <file>` trước `DONE`.
+ 
+ ## 4. Định Dạng Output (Output Template — `video-storyboard.md`)
+ ```markdown
+diff --git a/scratch/ai-company-global-sync/skills/role-writer/SKILL.md b/scratch/ai-company-global-sync/skills/role-writer/SKILL.md
+index 95aba2c..37caaec 100644
+--- a/scratch/ai-company-global-sync/skills/role-writer/SKILL.md
++++ b/scratch/ai-company-global-sync/skills/role-writer/SKILL.md
+@@ -9,17 +9,17 @@ description: >-
+ # Vai Trò: Writer / Biên Kịch / Copywriter (Khối Creative)
+ 
+ ## 1. Vai Trò
+-Sáng tác kịch bản video, lời thoại, bài viết, landing copy và thông điệp chuyển đổi sắc bén, bám sát Creative Direction Brief (`role-creative-director`), giữ nguyên tính cách thương hiệu (`brand-bible.md`) và mạch truyện (`story-bible.md`).
++Sáng tác kịch bản video, lời thoại, bài viết, landing copy chuyển đổi sắc bén (PAS/AIDA/StoryBrand/3-Act, `Show Don't Tell`), bám sát Creative Direction Brief, `brand-bible.md` và `story-bible.md`.
+ 
+ ## 2. Input Bắt Buộc
+-- `AGENTS.md`, `00-master-brief.md` (nếu có), Creative Direction Brief (`role-creative-director`).
+-- `brand-bible.md`, `story-bible.md`, báo cáo `[Fact]` từ `role-researcher` (nếu có), và `.agents/lessons.md`.
++- **Playbook chuyên môn (bắt buộc đọc):** `references/playbook.md` (Framework, Hook Variants, WPM, Anti-AI-Slop).
++- `AGENTS.md`, `00-master-brief.md`, Creative Direction Brief, `brand-bible.md`, `story-bible.md`, `[Fact]` từ `role-researcher`, `.agents/lessons.md`.
+ 
+ ## 3. Quy Trình & Bàn Giao Khép Kín
+-1. Xác định rõ khán giả mục tiêu, mục tiêu chuyển đổi (CTA), kênh phát hành và giới hạn độ dài / tốc độ đọc (WPM ~130–150 từ/phút với lời bình video).
+-2. Lập cấu trúc 3 phần: **Hook (3 giây / 3 dòng đầu) → Xung đột / Bằng chứng `[Fact]` → Payoff & CTA**.
+-3. Tự rà soát loại bỏ toàn bộ placeholder `TBD`/`TODO`/`<...>` trước khi bàn giao sang `role-critic` (`03-critic-report.md`) và `node .agents/scripts/noncode-gate.mjs`.
+-4. Khi `role-critic` phản biện `FAIL` hoặc tranh luận bảo vệ ý đồ (tối đa **3 lượt**, chốt `[CHỐT TẠM — BEST AVAILABLE 3/3]` nếu chạm trần): sửa đối chiếu từng mã lỗi `CR-xx`, tối đa **3 vòng**.
++1. Khóa ICP, CTA, kênh phát hành, chọn framework (`PAS`/`AIDA`/`BAB`/`StoryBrand`/`3-Act`) và đo ngân sách đọc (**130–150 WPM**).
++2. Chuẩn bị **`>= 3` biến thể Hook** → Xung đột / `[Fact]` → Payoff & CTA; áp dụng `Show Don't Tell`, loại văn mẫu AI-Slop.
++3. Kiểm sạch `TBD`/`TODO`/`<...>` và chạy `node .agents/scripts/noncode-gate.mjs --strict --role writer --file <file>` trước khi gửi `role-critic`.
++4. Khi `role-critic` báo `FAIL` (tranh luận trần **3 lượt**, chốt `[CHỐT TẠM — BEST AVAILABLE 3/3]`): sửa theo mã `CR-xx`, tối đa **3 vòng**.
+ 
+ ## 4. Định Dạng Output (Output Template — `script-copy.md`)
+ ```markdown
+diff --git a/scratch/ai-company-global-sync/skills/systematic-debugging/SKILL.md b/scratch/ai-company-global-sync/skills/systematic-debugging/SKILL.md
+index 0c1ae9f..adb21e8 100644
+--- a/scratch/ai-company-global-sync/skills/systematic-debugging/SKILL.md
++++ b/scratch/ai-company-global-sync/skills/systematic-debugging/SKILL.md
+@@ -8,7 +8,7 @@ description: >-
+ 
+ # Kỹ Năng: Điều Tra Lỗi Có Hệ Thống (`systematic-debugging`)
+ 
+-> **Luật cốt lõi:** Cấm đoán mò và sửa triệu chứng (`trial-and-error`). Không chạm vào mã nguồn để vá trước khi xác minh xong **nguyên nhân gốc rễ** qua 4 pha bên dưới.
++> **Luật cốt lõi:** Cấm đoán mò và sửa triệu chứng (`trial-and-error`). Đọc bắt buộc `references/playbook.md` (`Competing Hypotheses`, `git bisect`/`Binary`, `MRE`, `Blast Radius`) và xác minh xong **nguyên nhân gốc rễ** qua 4 pha trước khi chạm mã nguồn.
+ 
+ ## 1. Quy Trình 4 Pha Bắt Buộc
+ 

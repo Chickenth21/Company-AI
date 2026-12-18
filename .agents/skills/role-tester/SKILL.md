@@ -16,6 +16,7 @@ description: >-
 ## 2. Input Bắt Buộc (Context Sạch)
 - `AGENTS.md` và `.agents/project-context.md`.
 - `.agents/lessons.md` (bộ nhớ lỗi — nếu chưa có thì bỏ qua).
+- `references/playbook.md` (kỹ thuật Equivalence Partitioning, Boundary Value Analysis, State-Transition/Pairwise & chống Tautological/Mutation test).
 - `.agents/tasks/<task-slug>/status.md`, `01-brd.md`, `02-tech-spec.md` (kèm `01c-council-synthesis.md` nếu Hội đồng đã chốt trong trần 3 lượt / `[CHỐT TẠM — BEST AVAILABLE 3/3]`).
 - Pha thực thi: thay đổi thực tế qua `git status -u` / `git diff` + đọc trực tiếp file untracked mới tạo và phần `## 0. Test Plan` đã viết trong `04-test-report.md`.
 - **KHÔNG** đọc `02b-dev-handoff.md` và `03-review-report.md`.
