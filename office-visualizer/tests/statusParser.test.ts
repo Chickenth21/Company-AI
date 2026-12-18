@@ -4,7 +4,11 @@ import {
   buildActivityEvents,
   parseStatusMarkdown,
 } from '../server/statusParser';
-import type { DocumentKey, TaskDocument } from '../src/types/office';
+import type {
+  CoreDocumentKey,
+  DocumentKey,
+  TaskDocument,
+} from '../src/types/office';
 
 describe('parseStatusMarkdown', () => {
   it('phân tích chính xác status.md chuẩn ở WAIT_GATE_2', () => {
@@ -127,7 +131,7 @@ describe('parseStatusMarkdown', () => {
       content: '',
       updatedAt,
     });
-    const docs: Record<DocumentKey, TaskDocument> = {
+    const docs: Record<CoreDocumentKey, TaskDocument> = {
       status: mkDoc('status', 'status.md', true, '2026-12-06T12:05:00.000Z'),
       brd: mkDoc('brd', '01-brd.md', true, '2026-12-06T12:01:00.000Z'),
       debate_log: mkDoc('debate_log', '01b-debate-log.md', false, null),
@@ -173,7 +177,7 @@ describe('parseStatusMarkdown', () => {
       content: '',
       updatedAt,
     });
-    const docs: Record<DocumentKey, TaskDocument> = {
+    const docs: Record<CoreDocumentKey, TaskDocument> = {
       status: mkDoc('status', 'status.md', true, '2026-12-14T10:05:00.000Z'),
       brd: mkDoc('brd', '01-brd.md', false, null),
       debate_log: mkDoc('debate_log', '01b-debate-log.md', false, null),

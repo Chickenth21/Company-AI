@@ -1,0 +1,10 @@
+﻿419	0	office-visualizer/src/scene/campusLayout.ts
+843	0	office-visualizer/src/scene/proceduralDiorama.ts
+515	651	office-visualizer/src/scene/OfficeEngine.ts
+29	0	office-visualizer/src/components/OfficeViewport3D.tsx
+26	0	office-visualizer/src/components/FloatingCameraDock.tsx
+87	1	office-visualizer/src/components/OfficeView2D.tsx
+8	2	office-visualizer/src/components/OrgDirectoryModal.tsx
+37	0	office-visualizer/src/App.tsx
+146	0	office-visualizer/src/styles/app.css
+2110	654	TOTAL

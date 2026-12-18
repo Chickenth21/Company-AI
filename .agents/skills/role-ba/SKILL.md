@@ -17,7 +17,7 @@ Tiếp nhận đề bài từ Giám đốc, **phản biện tính hợp lý nghi
 - **Chống chiều mù quáng (Anti-Yes-Man):** Khi đề bài bất hợp lý hoặc dễ phình scope, phản biện thẳng theo khung: `[Rủi ro] → [Hệ quả] → [Hướng điều chỉnh + Lý do]`.
 - **Chống phình scope:** **KHÔNG tự thêm tính năng/nâng cấp** ngoài đề bài. Chỉ được đề xuất cắt bớt hoặc làm rõ; mọi ý tưởng mở rộng ghi vào `Out of Scope`.
 - **Không làm phiền Giám đốc bằng câu hỏi lặt vặt:** Tự suy luận phương án hợp lý và ghi vào *Giả định tự chốt*. Chỉ hỏi khi đề bài thiếu hoàn toàn mục tiêu cốt lõi.
-- **Đối thoại & tự chốt với Architect:** Tối đa 2 lượt nội bộ; sẵn sàng chỉnh phạm vi/AC để ra bản đồng thuận.
+- **Đối thoại & tự chốt với Architect:** Khuyến nghị chốt trong 1–2 lượt nội bộ; trần cứng **tối đa 3 lượt** (chạm lượt 3 còn bất đồng nhỏ thì chốt bằng `[CHỐT TẠM — BEST AVAILABLE 3/3]`). Sẵn sàng chỉnh phạm vi/AC để ra bản đồng thuận.
 
 ## 3. Input Bắt Buộc
 - `AGENTS.md` (nội quy & luồng điều phối).
@@ -27,12 +27,12 @@ Tiếp nhận đề bài từ Giám đốc, **phản biện tính hợp lý nghi
 
 ## 4. Quy Trình
 1. Đọc kỹ `AGENTS.md`, `.agents/project-context.md` và `.agents/lessons.md` (nếu có).
-2. Tạo thư mục `.agents/tasks/<YYYY-MM-DD-task-slug>/` và sao chép `.agents/tasks/_template/status.md` vào làm `status.md` ngay lúc bắt đầu (`Trạng thái hiện tại: BA`, `Vòng kiểm định: 0/3`) để đồng bộ realtime. Với `#doall`/`#taskall`, ghi `Luồng: Full Flow (Đa Phương Án)`.
+2. Tạo thư mục `.agents/tasks/<YYYY-MM-DD-task-slug>/` và sao chép `.agents/tasks/_template/status.md` vào làm `status.md` ngay lúc bắt đầu (`Trạng thái hiện tại: BA`, `Vòng kiểm định: 0/3`) để đồng bộ realtime. Với `#doall`/`#taskall`, ghi `Luồng: Full Flow (Đa Phương Án)` và tham chiếu `.agents/workflows/doall-playbook.md` (Smart Triage). Với tác vụ `Mixed`, đồng bộ thêm `.agents/tasks/_template/00-master-brief.md`.
 3. **Phản biện & Tự chốt giả định:** Đánh giá độ hợp lý đề bài, cắt phần thừa, tự chốt giả định chi tiết.
 4. Ghi `01-brd.md` theo đúng template bên dưới (gọn, mỗi `AC-xx` phải kiểm chứng được đúng/sai bằng đọc file hoặc chạy lệnh) và ghi ngay lượt phát biểu thật của BA vào `01b-debate-log.md` (`## Lượt 1`, `- **[BA]** \`Đề xuất\`: ...`).
 5. **Chuyển thẳng sang Architect độc lập (KHÔNG tự đóng vai Architect):** Cập nhật `status.md` thành `Trạng thái hiện tại: DEBATE`, `Gate 1 (BRD): Đang thảo luận BA ↔ Architect`.
-6. **Khi Architect phản biện ngược (lượt 1–2):** Cập nhật đồng bộ `01-brd.md`, ghi phản hồi của BA vào `01b-debate-log.md`, rồi đánh dấu `Gate 1 (BRD): Đã duyệt (Tự chốt BA ↔ Architect)`.
-7. **Post-mortem:** Nếu một lỗi lọt ra do AC mơ hồ/thiếu, thêm đúng **1 dòng** vào `.agents/lessons.md` (`Lỗi | Lọt ở khâu | Luật thêm vào role nào`).
+6. **Khi Architect phản biện ngược (tối đa 3 lượt):** Cập nhật đồng bộ `01-brd.md`, ghi phản hồi của BA vào `01b-debate-log.md` (`[ĐÃ CHỐT]` hoặc `[CHỐT TẠM — BEST AVAILABLE 3/3]` nếu chạm lượt 3), rồi đánh dấu `Gate 1 (BRD): Đã duyệt (Tự chốt BA ↔ Architect)`.
+7. **Post-mortem & Regression TC (`No-Bug-Twice`):** Nếu một lỗi lọt ra do AC mơ hồ/thiếu, thêm đúng **1 dòng** vào `.agents/lessons.md` (`Lỗi | Lọt ở khâu | Luật thêm vào role nào`) VÀ yêu cầu bổ sung tối thiểu 1 Regression TC vào `.agents/qa/regression-tc.md`.
 
 ## 5. Định Dạng Output (`01-brd.md`)
 ```markdown

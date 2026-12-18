@@ -4,6 +4,7 @@ import {
   FolderPlus,
   Layers,
   PlayCircle,
+  Users,
   Wifi,
   WifiOff,
 } from 'lucide-react';
@@ -29,6 +30,7 @@ interface TopBarProps {
   activeProjectId?: string | null;
   onSelectProject?: (id: string) => void;
   onOpenProjectModal?: () => void;
+  onOpenOrgDirectory?: () => void;
 }
 
 function formatSyncTime(iso: string | null): string {
@@ -52,6 +54,7 @@ export function TopBar({
   activeProjectId = null,
   onSelectProject,
   onOpenProjectModal,
+  onOpenOrgDirectory,
 }: TopBarProps) {
   return (
     <header className="top-bar">
@@ -152,6 +155,17 @@ export function TopBar({
       </div>
 
       <div className="top-bar-right">
+        <button
+          type="button"
+          className="org-directory-btn"
+          data-testid="org-directory-btn"
+          onClick={() => onOpenOrgDirectory?.()}
+          title="Xem danh mục 17 nhân sự thuộc 4 Khối"
+        >
+          <Users size={14} />
+          <span>Đội ngũ (17)</span>
+        </button>
+
         {dataMode === 'live' && (
           <div
             className={`sync-indicator sync-${connectionStatus}`}

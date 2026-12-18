@@ -1,0 +1,9 @@
+﻿office-visualizer/src/scene/campusLayout.ts
+office-visualizer/src/scene/proceduralDiorama.ts
+office-visualizer/src/scene/OfficeEngine.ts
+office-visualizer/src/components/OfficeViewport3D.tsx
+office-visualizer/src/components/FloatingCameraDock.tsx
+office-visualizer/src/components/OfficeView2D.tsx
+office-visualizer/src/components/OrgDirectoryModal.tsx
+office-visualizer/src/App.tsx
+office-visualizer/src/styles/app.css

@@ -5,6 +5,7 @@ import type {
   HandoffType,
   LoopLogEntry,
   TaskDocument,
+  TaskSnapshot,
   WorkflowStage,
 } from '../src/types/office';
 
@@ -26,6 +27,7 @@ export interface ParsedStatusResult {
   title: string;
   slug: string;
   flow: 'Full Flow' | 'Fast Track';
+  department?: string;
   isAudit: boolean;
   stage: WorkflowStage;
   gate1Approved: boolean;
@@ -43,6 +45,30 @@ export interface ParsedStatusResult {
   parseWarnings: string[];
 }
 
+const TASK_FIELD_RE = /^\s*-\s*\*\*(?:Task):?\*\*\s*:?\s*(.+)$/im;
+const ALT_TASK_FIELD_RE =
+  /^\s*-\s*\*\*(?:Tiêu đề|Yêu cầu|Tên tác vụ|Tên task):?\*\*\s*:?\s*(.+)$/im;
+const SLUG_FIELD_RE = /^\s*-\s*\*\*(?:Slug):?\*\*\s*:?\s*(.+)$/im;
+const DEPARTMENT_FIELD_RE =
+  /^\s*-\s*\*\*(?:Khối\s*\/\s*Đội\s*hình|Khối|Phòng\s*ban|Department):?\*\*\s*:?\s*(.+)$/im;
+const FLOW_FIELD_RE = /^\s*-\s*\*\*(?:Luồng):?\*\*\s*:?\s*(.+)$/im;
+const TASK_TYPE_FIELD_RE =
+  /^\s*-\s*\*\*(?:Loại tác vụ|Loại luồng):?\*\*\s*:?\s*(.+)$/im;
+const STAGE_FIELD_RE =
+  /^\s*-\s*\*\*(?:Trạng thái hiện tại):?\*\*\s*:?\s*(.+)$/im;
+const GATE1_FIELD_RE =
+  /^\s*-\s*\*\*(?:Gate 1 \(BRD\)):?\*\*\s*:?\s*(.+)$/im;
+const GATE2_FIELD_RE =
+  /^\s*-\s*\*\*(?:Gate 2 \(Tech Spec\)):?\*\*\s*:?\s*(.+)$/im;
+const LOOP_FIELD_RE = /^\s*-\s*\*\*(?:Vòng kiểm định):?\*\*\s*:?\s*(.+)$/im;
+const HEADING_TASK_RE =
+  /^\s*#\s*(?:Task\s*Status|Trạng\s*Thái\s*Task|Task)\s*[:—-]\s*(.+)$/im;
+const PLACEHOLDER_ANGLE_RE = /^<[^>]*>$/;
+const AUDIT_VALUE_RE = /(review|audit|kiểm toán)/i;
+const LOOP_NUM_RE = /(-?\d+)\s*\/\s*3/;
+const AUTO_CONSENSUS_RE = /tự chốt|ba\s*[↔⇄-]+\s*architect/i;
+const AUTO_RUN_RE = /auto-run|fast track/i;
+
 function stripHtmlComments(raw: string): string {
   return raw.replace(/<!--[\s\S]*?-->/g, '');
 }
@@ -51,11 +77,7 @@ function cleanFieldValue(raw: string): string {
   return raw.trim().replace(/^`+|`+$/g, '').trim();
 }
 
-function extractField(content: string, labelPattern: string): string | null {
-  const regex = new RegExp(
-    `^\\s*-\\s*\\*\\*(?:${labelPattern}):?\\*\\*\\s*:?\\s*(.+)$`,
-    'im'
-  );
+function extractFieldWithRegex(content: string, regex: RegExp): string | null {
   const match = content.match(regex);
   if (!match || !match[1]) {
     return null;
@@ -287,14 +309,9 @@ export function parseStatusMarkdown(
   const parseWarnings: string[] = [];
   const cleaned = stripHtmlComments(rawContent);
 
-  const directTaskField = extractField(cleaned, 'Task');
-  const altTaskField = extractField(
-    cleaned,
-    'Tiêu đề|Yêu cầu|Tên tác vụ|Tên task'
-  );
-  const headingTaskMatch = cleaned.match(
-    /^\s*#\s*(?:Task\s*Status|Trạng\s*Thái\s*Task|Task)\s*[:—-]\s*(.+)$/im
-  );
+  const directTaskField = extractFieldWithRegex(cleaned, TASK_FIELD_RE);
+  const altTaskField = extractFieldWithRegex(cleaned, ALT_TASK_FIELD_RE);
+  const headingTaskMatch = cleaned.match(HEADING_TASK_RE);
   const headingTask = headingTaskMatch?.[1]
     ? cleanFieldValue(headingTaskMatch[1])
     : null;
@@ -306,17 +323,25 @@ export function parseStatusMarkdown(
     parseWarnings.push('Thiếu trường Task trong status.md, dùng slug thay thế.');
   }
 
-  const slug = extractField(cleaned, 'Slug') ?? fallbackSlug;
-  const rawFlow = extractField(cleaned, 'Luồng|Loại tác vụ|Loại luồng');
+  const slug = extractFieldWithRegex(cleaned, SLUG_FIELD_RE) ?? fallbackSlug;
+  const rawDepartment = extractFieldWithRegex(cleaned, DEPARTMENT_FIELD_RE);
+  const department =
+    rawDepartment && !PLACEHOLDER_ANGLE_RE.test(rawDepartment)
+      ? rawDepartment
+      : undefined;
+  const rawFlow = extractFieldWithRegex(cleaned, FLOW_FIELD_RE);
+  const rawTaskType = extractFieldWithRegex(cleaned, TASK_TYPE_FIELD_RE);
+  const combinedFlow = rawFlow ?? rawTaskType;
   const flow: 'Full Flow' | 'Fast Track' =
-    rawFlow && rawFlow.toLowerCase().includes('fast')
+    combinedFlow && combinedFlow.toLowerCase().includes('fast')
       ? 'Fast Track'
       : 'Full Flow';
   const isAudit = Boolean(
-    rawFlow && /(review|audit|kiểm toán)/i.test(rawFlow)
+    (rawFlow && AUDIT_VALUE_RE.test(rawFlow)) ||
+      (rawTaskType && AUDIT_VALUE_RE.test(rawTaskType))
   );
 
-  const rawStage = extractField(cleaned, 'Trạng thái hiện tại');
+  const rawStage = extractFieldWithRegex(cleaned, STAGE_FIELD_RE);
   let stage: WorkflowStage = 'IDLE';
   if (rawStage) {
     const token = extractStageToken(rawStage);
@@ -331,15 +356,15 @@ export function parseStatusMarkdown(
     parseWarnings.push('Thiếu trường Trạng thái hiện tại, tạm đặt IDLE.');
   }
 
-  const rawGate1 = extractField(cleaned, 'Gate 1 \\(BRD\\)') ?? '';
-  const rawGate2 = extractField(cleaned, 'Gate 2 \\(Tech Spec\\)') ?? '';
+  const rawGate1 = extractFieldWithRegex(cleaned, GATE1_FIELD_RE) ?? '';
+  const rawGate2 = extractFieldWithRegex(cleaned, GATE2_FIELD_RE) ?? '';
   const gate1Approved = rawGate1.toLowerCase().includes('đã duyệt');
   const gate2Approved = rawGate2.toLowerCase().includes('đã duyệt');
 
-  const rawLoop = extractField(cleaned, 'Vòng kiểm định');
+  const rawLoop = extractFieldWithRegex(cleaned, LOOP_FIELD_RE);
   let loopCount = 0;
   if (rawLoop) {
-    const loopMatch = rawLoop.match(/(-?\d+)\s*\/\s*3/);
+    const loopMatch = rawLoop.match(LOOP_NUM_RE);
     if (loopMatch) {
       const parsedNum = Number.parseInt(loopMatch[1], 10);
       if (parsedNum < 0 || parsedNum > 3) {
@@ -366,6 +391,7 @@ export function parseStatusMarkdown(
     title,
     slug,
     flow,
+    ...(department ? { department } : {}),
     isAudit,
     stage,
     gate1Approved,
@@ -385,7 +411,13 @@ const DOC_ACTIVITY_META: Array<{
   role: AgentRoleId;
   summary: string;
 }> = [
+  { key: 'master_brief', role: 'ba', summary: 'Đã xuất bản 00-master-brief.md' },
   { key: 'brd', role: 'ba', summary: 'BA đã xuất bản 01-brd.md' },
+  {
+    key: 'council_synthesis',
+    role: 'architect',
+    summary: 'Hội đồng đã xuất bản 01c-council-synthesis.md',
+  },
   {
     key: 'tech_spec',
     role: 'architect',
@@ -415,7 +447,7 @@ const DOC_ACTIVITY_META: Array<{
 
 export function buildActivityEvents(
   parsed: ParsedStatusResult,
-  documents: Record<DocumentKey, TaskDocument>,
+  documents: TaskSnapshot['documents'] | Partial<Record<DocumentKey, TaskDocument>>,
   fallbackTimestamp: string
 ): ActivityEvent[] {
   const events: ActivityEvent[] = [];
@@ -434,9 +466,7 @@ export function buildActivityEvents(
   }
 
   if (parsed.gate1Approved) {
-    const isAutoConsensus = /tự chốt|ba\s*[↔⇄-]+\s*architect/i.test(
-      parsed.gate1Note
-    );
+    const isAutoConsensus = AUTO_CONSENSUS_RE.test(parsed.gate1Note);
     const gate1Ts =
       documents.brd?.updatedAt ??
       documents.debate_log?.updatedAt ??
@@ -453,7 +483,7 @@ export function buildActivityEvents(
   }
 
   if (parsed.gate2Approved) {
-    const isAutoRun = /auto-run|fast track/i.test(parsed.gate2Note);
+    const isAutoRun = AUTO_RUN_RE.test(parsed.gate2Note);
     const gate2Ts = documents.tech_spec?.updatedAt ?? fallbackTimestamp;
     events.push({
       id: 'gate-2-approved',

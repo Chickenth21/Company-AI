@@ -1,0 +1,19 @@
+date	slug	department	flow	loops	fpy	outcome	notes
+2026-12-05	2026-12-05-office-visualizer-mvp	Tech	Full Flow	1	1	DONE	Khởi tạo 3D Office Visualizer MVP
+2026-12-05	2026-12-05-live-toast-and-timer	Tech	Full Flow	1	1	DONE	Bổ sung LiveToast và bộ đếm thời gian pha
+2026-12-06	2026-12-06-meeting-room-debate-chat	Tech	Full Flow	1	1	DONE	Phòng Họp 3D và tab chat 01b-debate-log.md
+2026-12-06	2026-12-06-fix-markdown-parsers	Tech	Full Flow	2	0	DONE	Sửa parser Markdown CommonMark và [ĐÃ CHỐT]
+2026-12-06	2026-12-06-multi-project-switcher	Tech	Full Flow	1	1	DONE	Hỗ trợ theo dõi đa dự án trên TopBar
+2026-12-06	2026-12-06-ui-polish-topbar	Tech	Fast Track	1	1	DONE	Tinh chỉnh giao diện TopBar gọn gàng
+2026-12-07	2026-12-07-superpowers-upgrade-debate-fix	Tech	Full Flow	1	1	DONE	Nâng cấp Iron Law, TDD và debateParser
+2026-12-07	2026-12-07-fix-standalone-consensus-suffix	Tech	Fast Track	1	1	DONE	Sửa hậu tố dấu câu cho dòng [ĐÃ CHỐT] độc lập
+2026-12-07	2026-12-07-fix-hud-spacing	Tech	Fast Track	1	1	DONE	Chỉnh khoảng cách LiveStatusHud
+2026-12-10	2026-12-10-sse-live-sync	Tech	Full Flow	1	1	DONE	Đồng bộ thời gian thực SSE /api/tasks/stream
+2026-12-12	2026-12-12-3d-office-audit-fix	Tech	Full Flow	1	1	DONE	Khắc phục dispose() và pointerleave 3D
+2026-12-14	2026-12-14-doall-pilot	Tech	Full Flow (Đa Phương Án)	2	0	DONE	#doall pilot vướng lỗi TS2339 và raycast 3D
+2026-12-14	2026-12-14-doall-close-gaps	Tech	Full Flow (Đa Phương Án)	2	0	DONE	Đóng khoảng trống bảo mật SSE, cache và #doall
+2026-12-18	2026-12-18-all-round-ai-company-v2	Mixed	Full Flow (Đa Phương Án)	2	0	DONE	Mở rộng 4 Khối 17 skills, gặp timeout vitest song song
+2026-12-18	2026-12-18-global-plugin-sync	Tech	Full Flow	1	1	DONE	Đồng bộ Global Plugin và hook regex biên
+2026-12-18	2026-12-18-v2-audit-and-evolution	Mixed	Review / Audit	1	1	DONE	Kiểm toán toàn diện v1->v2 và chốt lộ trình v3 (P0/P1/P2)
+2026-12-18	2026-12-18-v3-all-in-upgrade-and-ui	Mixed	Full Flow (Đa Phương Án)	2	0	DONE	Nâng cấp Công Ty AI v3 (P0+P1+P2) và giao diện Command-Center 17 nhân sự
+2026-12-18	2026-12-18-3d-campus-redesign-full-roles	Mixed	Full Flow (Đa Phương Án)	2	0	DONE	Tái thiết kế mô hình 3D Campus (8 phòng / 18 vị trí / Diorama procedural)

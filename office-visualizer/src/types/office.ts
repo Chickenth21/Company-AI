@@ -29,7 +29,7 @@ export type AgentVisualState =
   | 'escalated'
   | 'done';
 
-export type DocumentKey =
+export type CoreDocumentKey =
   | 'status'
   | 'brd'
   | 'debate_log'
@@ -38,6 +38,8 @@ export type DocumentKey =
   | 'review_report'
   | 'test_report'
   | 'escalation_report';
+
+export type DocumentKey = CoreDocumentKey | 'council_synthesis' | 'master_brief';
 
 export type HandoffType = 'forward' | 'gate' | 'rework' | 'escalated';
 
@@ -59,6 +61,7 @@ export interface DebateMessage {
   kind: string;
   content: string;
   isConsensus: boolean;
+  consensusType?: 'resolved' | 'best_available';
 }
 
 export interface LoopLogEntry {
@@ -95,6 +98,7 @@ export interface TaskSnapshot {
   slug: string;
   title: string;
   flow: 'Full Flow' | 'Fast Track';
+  department?: string;
   stage: WorkflowStage;
   gate1Approved: boolean;
   gate2Approved: boolean;
@@ -109,7 +113,8 @@ export interface TaskSnapshot {
   debateMessages: DebateMessage[];
   debateParticipants: AgentRoleId[];
   debateResolved: boolean;
-  documents: Record<DocumentKey, TaskDocument>;
+  documents: Record<CoreDocumentKey, TaskDocument> &
+    Partial<Record<Exclude<DocumentKey, CoreDocumentKey>, TaskDocument>>;
   activities: ActivityEvent[];
   parseWarnings: string[];
   updatedAt: string;
@@ -122,6 +127,7 @@ export interface ProjectConfig {
   projectPath: string;
   tasksRoot: string;
   isDefault?: boolean;
+  hasAgentsDir?: boolean;
 }
 
 export interface ProjectsPayload {

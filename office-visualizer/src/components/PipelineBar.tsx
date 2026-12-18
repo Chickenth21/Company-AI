@@ -106,6 +106,16 @@ export function PipelineBar({
   const gateCommand = getGateCopyCommand(currentStage);
   const roster = useMemo(() => deriveExtendedStaff(task), [task]);
   const isAudit = roster.isAudit;
+  const hasCouncil = Boolean(
+    task?.documents?.council_synthesis?.exists ||
+      task?.debateMessages?.some(
+        (m) =>
+          m.speakerLabel &&
+          /góc\s*[ab]|risk auditor|red-team|moderator|coo|chủ trì/i.test(
+            m.speakerLabel
+          )
+      )
+  );
 
   useEffect(() => {
     return () => {
@@ -288,6 +298,24 @@ export function PipelineBar({
           {roster.isParallelReview && (
             <span className="pipeline-mode-badge" title="Review 3 góc song song">
               3 góc
+            </span>
+          )}
+          {isAudit && (
+            <span
+              className="pipeline-mode-badge badge-audit"
+              data-testid="pipeline-audit-badge"
+              title="Luồng kiểm toán Read-Only (bỏ qua Dev/Test)"
+            >
+              Audit Read-Only
+            </span>
+          )}
+          {hasCouncil && (
+            <span
+              className="pipeline-mode-badge badge-council"
+              data-testid="pipeline-council-badge"
+              title="Phiên họp Hội đồng Đa góc (#council)"
+            >
+              Hội đồng #council
             </span>
           )}
         </div>

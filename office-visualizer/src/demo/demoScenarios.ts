@@ -141,6 +141,10 @@ function makeDocs(
 
   const contents: Record<DocumentKey, { fileName: string; content: string }> = {
     status: { fileName: 'status.md', content: statusText },
+    master_brief: {
+      fileName: '00-master-brief.md',
+      content: `# Master Brief Liên Phòng Ban (Mô Phỏng)\n\n- **Mục tiêu:** Phối hợp Tech, Creative & Business hoàn thành \`${isEscalated ? 'Cổng thanh toán VNPAY' : 'Báo cáo Doanh thu'}\`.`,
+    },
     brd: {
       fileName: '01-brd.md',
       content: isEscalated
@@ -150,6 +154,10 @@ function makeDocs(
     debate_log: {
       fileName: '01b-debate-log.md',
       content: `# Nhật Ký Phản Biện Phòng Họp\n\n${debateText}`,
+    },
+    council_synthesis: {
+      fileName: '01c-council-synthesis.md',
+      content: `# Council Synthesis (Mô Phỏng)\n\n- **Mức đồng thuận:** \`[ĐÃ CHỐT]\`\n\n## 1. Quyết Định Cuối\n- Áp dụng phương án an toàn, không chạm Vùng Cấm.`,
     },
     tech_spec: {
       fileName: '02-tech-spec.md',

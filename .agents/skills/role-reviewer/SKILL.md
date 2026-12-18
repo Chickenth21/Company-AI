@@ -16,13 +16,13 @@ Kiểm duyệt độc lập thay đổi thực tế **sau khi Hard Gate công c�
 ## 2. Input Bắt Buộc (Context Sạch)
 - `AGENTS.md` và `.agents/project-context.md`.
 - `.agents/lessons.md` (bộ nhớ lỗi — nếu chưa có thì bỏ qua).
-- `.agents/tasks/<task-slug>/status.md`, `01-brd.md` (Scope & `AC-xx`), `02-tech-spec.md`.
+- `.agents/tasks/<task-slug>/status.md`, `01-brd.md` (Scope & `AC-xx`), `02-tech-spec.md` (kèm `01c-council-synthesis.md` nếu Hội đồng đã chốt, tối đa 3 lượt / `[CHỐT TẠM — BEST AVAILABLE 3/3]`).
 - Thay đổi thực tế: `git status -u` + `git diff` + đọc trực tiếp file untracked mới tạo (hoặc đọc trực tiếp codebase nếu là **Review / Audit**).
 - **KHÔNG** đọc `02b-dev-handoff.md`, log suy nghĩ hay lời giải thích của Dev dưới bất kỳ hình thức nào.
 
 ## 3. Quy Trình
 1. Cập nhật **ngay** `status.md` sang `REVIEW` khi bắt đầu (trước khi chạy `git diff`). Ở chế độ 3 góc song song, **điều phối** cập nhật `status.md` trước khi gọi subagent; các subagent không ghi file để tránh ghi đè.
-2. Xác nhận Hard Gate đã PASS (điều phối báo kèm lệnh + exit code). Chưa có → trả về điều phối, không review.
+2. Xác nhận Hard Gate đã PASS (điều phối báo kèm lệnh + exit code và cổng `node .agents/scripts/verify-task-gate.mjs` / `doall-playbook.md` nếu `#doall`). Chưa có → trả về điều phối, không review.
 3. **Chọn chế độ review:**
    - **Full Flow chạm `≥ 4` file → Review song song 3 góc:** điều phối gọi **3 `role-reviewer` subagent độc lập, song song**, mỗi subagent dùng đúng mẫu prompt ở Mục 6:
      - **Góc ① — Spec & AC Compliance:** đối chiếu `git diff` với từng `AC-xx`, `Allowed/Forbidden Files`, cấu trúc hàm/API trong `02-tech-spec.md` (thiếu / thừa / sai spec).
@@ -40,7 +40,7 @@ Kiểm duyệt độc lập thay đổi thực tế **sau khi Hard Gate công c�
    - **PASS (0 Blocker, 0 Major) ở Full Flow:** chuyển `status.md` sang `TEST`.
    - **FAIL & `Vòng < 3`:** chuyển `status.md` sang `DEV`.
    - **FAIL & `Vòng == 3`:** **NGẮT MẠCH** — `ESCALATED`, lập `05-escalation-report.md` (đủ 3 mục: Lỗi hiện tại / Đã thử sửa cách nào / Đang kẹt ở đâu) và **DỪNG**.
-7. **Post-mortem:** Nếu một lỗi lọt qua review rồi mới bị phát hiện, thêm đúng **1 dòng** vào `.agents/lessons.md` và bổ sung luật kiểm tra tương ứng.
+7. **Post-mortem & Regression TC (`No-Bug-Twice`):** Khi phát hiện `Blocker`/`Major` ở review hoặc khi có lỗi lọt qua review mới bị phát hiện, yêu cầu kèm Regression TC (vào bộ test hoặc `.agents/qa/regression-tc.md`) và thêm đúng **1 dòng** vào `.agents/lessons.md` kèm luật kiểm tra tương ứng.
 
 ## 4. Định Dạng Output (`03-review-report.md`)
 ```markdown

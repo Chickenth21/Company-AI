@@ -1,10 +1,13 @@
 import { Compass, MessageSquare, RotateCcw } from 'lucide-react';
+import { CAMPUS_CAMERA_ZONES, type CampusZoneId } from '../scene/campusLayout';
 import { CAMERA_PRESETS } from '../scene/officeLayout';
 import type { CameraPresetId } from '../types/office';
 
 interface FloatingCameraDockProps {
   cameraPreset: CameraPresetId;
   onSelectCameraPreset: (preset: CameraPresetId) => void;
+  activeZone?: CampusZoneId | null;
+  onSelectCampusZone?: (zoneId: CampusZoneId) => void;
   autoFollow: boolean;
   onToggleAutoFollow: () => void;
   onFocusMeetingRoom: () => void;
@@ -14,6 +17,8 @@ interface FloatingCameraDockProps {
 export function FloatingCameraDock({
   cameraPreset,
   onSelectCameraPreset,
+  activeZone = 'central',
+  onSelectCampusZone,
   autoFollow,
   onToggleAutoFollow,
   onFocusMeetingRoom,
@@ -65,6 +70,27 @@ export function FloatingCameraDock({
         <Compass size={14} />
         <span>Auto-Follow</span>
       </button>
+
+      <div
+        className="campus-zone-group"
+        data-testid="campus-zone-group"
+        role="group"
+        aria-label="Chuyển khu vực Campus"
+      >
+        {CAMPUS_CAMERA_ZONES.map((zone) => (
+          <button
+            key={zone.id}
+            type="button"
+            className={`campus-zone-btn ${activeZone === zone.id ? 'active' : ''}`}
+            aria-pressed={activeZone === zone.id}
+            onClick={() => onSelectCampusZone?.(zone.id)}
+          >
+            {zone.label}
+          </button>
+        ))}
+      </div>
+
+      <span className="dock-divider" aria-hidden="true" />
 
       <button
         type="button"

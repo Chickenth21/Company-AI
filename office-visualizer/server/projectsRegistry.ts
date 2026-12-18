@@ -19,6 +19,14 @@ export type ResolvePathResult =
   | { ok: true; projectPath: string; tasksRoot: string }
   | { ok: false; error: string };
 
+function isDirectorySafe(dirPath: string): boolean {
+  try {
+    return fs.statSync(dirPath).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 export async function resolveProjectPaths(
   rawPath: string
 ): Promise<ResolvePathResult> {
@@ -221,7 +229,10 @@ export class ProjectsRegistry {
 
   getPayload(): ProjectsPayload {
     return {
-      projects: this.projects.map((p) => ({ ...p })),
+      projects: this.projects.map((p) => ({
+        ...p,
+        hasAgentsDir: isDirectorySafe(p.tasksRoot),
+      })),
       activeProjectId: this.activeProjectId,
     };
   }

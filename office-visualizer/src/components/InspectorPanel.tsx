@@ -48,8 +48,10 @@ interface InspectorPanelProps {
 
 const DOC_TABS: ReadonlyArray<{ key: DocumentKey; shortLabel: string }> = [
   { key: 'status', shortLabel: 'status.md' },
+  { key: 'master_brief', shortLabel: '00-brief' },
   { key: 'brd', shortLabel: '01-brd' },
   { key: 'debate_log', shortLabel: '01b-debate' },
+  { key: 'council_synthesis', shortLabel: '01c-council' },
   { key: 'tech_spec', shortLabel: '02-spec' },
   { key: 'dev_handoff', shortLabel: '02b-dev' },
   { key: 'review_report', shortLabel: '03-review' },
@@ -376,25 +378,46 @@ export function InspectorPanel({
           </div>
 
           {speakerOptions.length > 0 && (
-            <div className="chat-filter-bar">
-              <label htmlFor="chat-speaker-filter" className="chat-filter-label">
-                Người nói:
-              </label>
-              <select
-                id="chat-speaker-filter"
-                aria-label="Lọc tin nhắn theo người nói"
-                className="chat-speaker-select"
-                value={effectiveSpeakerFilter}
-                onChange={(e) => setSpeakerFilter(e.target.value)}
-              >
-                <option value="all">Tất cả ({debateMessages.length})</option>
+            <>
+              <div className="chat-filter-bar">
+                <label htmlFor="chat-speaker-filter" className="chat-filter-label">
+                  Người nói:
+                </label>
+                <select
+                  id="chat-speaker-filter"
+                  aria-label="Lọc tin nhắn theo người nói"
+                  className="chat-speaker-select"
+                  value={effectiveSpeakerFilter}
+                  onChange={(e) => setSpeakerFilter(e.target.value)}
+                >
+                  <option value="all">Tất cả ({debateMessages.length})</option>
+                  {speakerOptions.map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="chat-speaker-chips" data-testid="chat-speaker-chips">
+                <button
+                  type="button"
+                  className={`speaker-chip-btn ${effectiveSpeakerFilter === 'all' ? 'active' : ''}`}
+                  onClick={() => setSpeakerFilter('all')}
+                >
+                  Tất cả
+                </button>
                 {speakerOptions.map(([key, label]) => (
-                  <option key={key} value={key}>
+                  <button
+                    key={key}
+                    type="button"
+                    className={`speaker-chip-btn ${effectiveSpeakerFilter === key ? 'active' : ''}`}
+                    onClick={() => setSpeakerFilter(key)}
+                  >
                     {label}
-                  </option>
+                  </button>
                 ))}
-              </select>
-            </div>
+              </div>
+            </>
           )}
 
           <div className="debate-chat-list" data-testid="debate-chat-list">
@@ -437,9 +460,22 @@ export function InspectorPanel({
                       {isLiveSpeaker && !msg.isConsensus && (
                         <span className="debate-live-badge">LIVE</span>
                       )}
-                      {msg.isConsensus && (
-                        <span className="debate-consensus-badge">ĐÃ CHỐT</span>
-                      )}
+                      {msg.isConsensus &&
+                        (msg.consensusType === 'best_available' ? (
+                          <span
+                            className="debate-consensus-badge best-available"
+                            data-testid="consensus-best-available-badge"
+                          >
+                            CHỐT TẠM 3/3
+                          </span>
+                        ) : (
+                          <span
+                            className="debate-consensus-badge"
+                            data-testid="consensus-resolved-badge"
+                          >
+                            ĐÃ CHỐT
+                          </span>
+                        ))}
                     </div>
                     <div className="debate-msg-content">
                       <MemoizedMarkdown content={msg.content} />

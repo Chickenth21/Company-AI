@@ -1,5 +1,6 @@
 import { Clock } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { normalizeDepartment } from '../data/orgRoster';
 import {
   ROLE_BY_ID,
   STAGE_LABELS,
@@ -91,7 +92,21 @@ export function LiveStatusHud({
   let actorSummary = 'Đang chờ nhiệm vụ mới';
   if (task) {
     if (stage === 'DEBATE') {
-      if (roster.isDoAll && roster.architects.length > 0) {
+      const uniqueSpeakers: string[] = [];
+      for (const msg of task.debateMessages) {
+        const label =
+          msg.speakerLabel ?? ROLE_BY_ID[msg.role]?.shortLabel ?? msg.role;
+        if (!uniqueSpeakers.includes(label)) {
+          uniqueSpeakers.push(label);
+        }
+      }
+      if (uniqueSpeakers.length > 0) {
+        const formatted =
+          uniqueSpeakers.length === 1
+            ? uniqueSpeakers[0]
+            : `${uniqueSpeakers.slice(0, -1).join(', ')} & ${uniqueSpeakers[uniqueSpeakers.length - 1]}`;
+        actorSummary = `${formatted} đang thảo luận`;
+      } else if (roster.isDoAll && roster.architects.length > 0) {
         const hasBa =
           task.debateParticipants.length === 0 ||
           task.debateParticipants.includes('ba');
@@ -143,6 +158,16 @@ export function LiveStatusHud({
         <span className={`hud-mode-tag mode-${dataMode}`}>
           {dataMode === 'live' ? 'LIVE' : 'DEMO'}
         </span>
+        {task?.department && (
+          <span
+            className="hud-mode-tag hud-department-badge"
+            data-testid="hud-department-badge"
+            data-department={normalizeDepartment(task.department)}
+            title={task.department}
+          >
+            {task.department}
+          </span>
+        )}
         <span className="hud-timer" data-testid="hud-phase-timer">
           <Clock size={12} />
           <span>{formatDurationMmSs(elapsedSec)}</span>

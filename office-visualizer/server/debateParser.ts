@@ -6,17 +6,34 @@ export interface ParsedDebateResult {
   resolved: boolean;
 }
 
-const CONSENSUS_TOKEN_RE = /(?:\*{1,2}|`)?`?\[ĐÃ CHỐT\]`?(?:\*{1,2})?/i;
-const CONSENSUS_TOKEN_GLOBAL_RE =
-  /(?:\*{1,2}|`)?`?\[ĐÃ CHỐT\]`?(?:\*{1,2})?/gi;
-const START_CONSENSUS_RE =
-  /^\s*(?:\*{1,2}|`)?`?\[ĐÃ CHỐT\]`?(?:\*{1,2})?\s*/i;
-const END_CONSENSUS_RE =
-  /\s*(?:\*{1,2}|`)?`?\[ĐÃ CHỐT\]`?(?:\*{1,2})?[.!]?\s*$/i;
-const STANDALONE_CONSENSUS_RE =
-  /^(\s*)(?:>\s*)?(?:[-*+]\s+|#{1,6}\s+)?(?:\*{1,2}|`)?`?\[ĐÃ CHỐT\]`?(?:\*{1,2})?(?:$|[\s:.,—–-])/i;
-const HEADING_CONSENSUS_RE =
-  /^\s*#{1,6}\s+.*(?:\*{1,2}|`)?`?\[ĐÃ CHỐT\]`?(?:\*{1,2})?[.!]?\s*$/i;
+const BEST_AVAILABLE_CONSENSUS_RE =
+  /\[CHỐT TẠM\s*[—–-]\s*BEST AVAILABLE\s*3\/3\]/i;
+const CONSENSUS_INNER =
+  '(?:\\[ĐÃ CHỐT\\]|\\[CHỐT TẠM\\s*[—–-]\\s*BEST AVAILABLE\\s*3\\/3\\])';
+const CONSENSUS_TOKEN_RE = new RegExp(
+  `(?:\\*{1,2}|\`)?\`?${CONSENSUS_INNER}\`?(?:\\*{1,2})?`,
+  'i'
+);
+const CONSENSUS_TOKEN_GLOBAL_RE = new RegExp(
+  `(?:\\*{1,2}|\`)?\`?${CONSENSUS_INNER}\`?(?:\\*{1,2})?`,
+  'gi'
+);
+const START_CONSENSUS_RE = new RegExp(
+  `^\\s*(?:\\*{1,2}|\`)?\`?${CONSENSUS_INNER}\`?(?:\\*{1,2})?\\s*`,
+  'i'
+);
+const END_CONSENSUS_RE = new RegExp(
+  `\\s*(?:\\*{1,2}|\`)?\`?${CONSENSUS_INNER}\`?(?:\\*{1,2})?[.!]?\\s*$`,
+  'i'
+);
+const STANDALONE_CONSENSUS_RE = new RegExp(
+  `^(\\s*)(?:>\\s*)?(?:[-*+]\\s+|#{1,6}\\s+)?(?:\\*{1,2}|\`)?\`?${CONSENSUS_INNER}\`?(?:\\*{1,2})?(?:$|[\\s:.,!—–-])`,
+  'i'
+);
+const HEADING_CONSENSUS_RE = new RegExp(
+  `^\\s*#{1,6}\\s+.*(?:\\*{1,2}|\`)?\`?${CONSENSUS_INNER}\`?(?:\\*{1,2})?[.!]?\\s*$`,
+  'i'
+);
 const ROUND_HEADING_RE = /^##\s*Lượt\s*(\d+)/i;
 const HORIZONTAL_RULE_RE = /^\s*(?:---+|===+|\*\*\*+)\s*$/;
 const MARKDOWN_HEADING_RE = /^\s*#{1,6}\s+(.+)$/;
@@ -38,13 +55,21 @@ const CIRCLED_SYMBOLS: Record<'1' | '2' | '3', string> = {
   '3': '③',
 };
 
+function detectConsensusType(text: string): 'resolved' | 'best_available' {
+  return BEST_AVAILABLE_CONSENSUS_RE.test(text) ? 'best_available' : 'resolved';
+}
+
 function mapRoleLabel(
   rawRole: string
 ): { role: AgentRoleId; speakerLabel?: string } | null {
-  const normalized = rawRole
+  const stripped = rawRole
+    .replace(/[`*]/g, '')
     .trim()
     .replace(/:+$/, '')
     .replace(/^\[|\]$/g, '')
+    .trim();
+  const withoutParen = stripped.replace(/\s*\([^)]*\)/g, '').trim();
+  const normalized = (withoutParen || stripped)
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase();
@@ -95,6 +120,78 @@ function mapRoleLabel(
   if (normalized.includes('tester') || normalized.includes('qa')) {
     return { role: 'tester' };
   }
+
+  // 14 nhãn vai trò mở rộng (4 Khối + Hội đồng) — kiểm tra trước catch-all 'giám đốc'
+  if (
+    normalized === 'creative director' ||
+    normalized === 'giám đốc sáng tạo'
+  ) {
+    return { role: 'architect', speakerLabel: 'Creative Director' };
+  }
+  if (
+    normalized === 'writer' ||
+    normalized === 'biên kịch' ||
+    normalized === 'copywriter'
+  ) {
+    return { role: 'dev', speakerLabel: 'Writer' };
+  }
+  if (normalized === 'video producer') {
+    return { role: 'dev', speakerLabel: 'Video Producer' };
+  }
+  if (normalized === 'designer' || normalized === 'thiết kế') {
+    return { role: 'dev', speakerLabel: 'Designer' };
+  }
+  if (normalized === 'critic') {
+    return { role: 'reviewer', speakerLabel: 'Critic' };
+  }
+  if (normalized === 'pm' || normalized === 'product manager') {
+    return { role: 'ba', speakerLabel: 'PM' };
+  }
+  if (normalized === 'researcher' || normalized === 'market researcher') {
+    return { role: 'ba', speakerLabel: 'Researcher' };
+  }
+  if (normalized === 'marketer' || normalized === 'growth marketer') {
+    return { role: 'dev', speakerLabel: 'Marketer' };
+  }
+  if (normalized === 'devops' || normalized === 'sre') {
+    return { role: 'dev', speakerLabel: 'DevOps' };
+  }
+  if (normalized === 'docs' || normalized === 'technical writer') {
+    return { role: 'dev', speakerLabel: 'Docs' };
+  }
+  if (normalized === 'góc a') {
+    return { role: 'architect', speakerLabel: 'Góc A' };
+  }
+  if (normalized === 'góc b') {
+    return { role: 'architect', speakerLabel: 'Góc B' };
+  }
+  if (
+    normalized === 'risk auditor' ||
+    normalized === 'red team' ||
+    normalized === 'red-team'
+  ) {
+    return {
+      role: 'reviewer',
+      speakerLabel:
+        normalized === 'risk auditor' ? 'Risk Auditor' : 'Red-Team',
+    };
+  }
+  if (
+    normalized === 'moderator' ||
+    normalized === 'coo' ||
+    normalized === 'chủ trì'
+  ) {
+    return {
+      role: 'ba',
+      speakerLabel:
+        normalized === 'coo'
+          ? 'COO'
+          : normalized.includes('chủ')
+            ? 'Chủ trì'
+            : 'Moderator',
+    };
+  }
+
   if (normalized === 'ceo' || normalized.includes('giám đốc')) {
     return { role: 'ceo' };
   }
@@ -151,6 +248,7 @@ export function parseDebateMarkdown(rawContent: string): ParsedDebateResult {
     firstLine: string;
     continuationLines: string[];
     isConsensus: boolean;
+    consensusType?: 'resolved' | 'best_available';
   }
 
   let currentMsg: OpenMessage | null = null;
@@ -184,6 +282,7 @@ export function parseDebateMarkdown(rawContent: string): ParsedDebateResult {
       const lastIdx = allLines.length - 1;
       if (END_CONSENSUS_RE.test(allLines[lastIdx])) {
         currentMsg.isConsensus = true;
+        currentMsg.consensusType = detectConsensusType(allLines[lastIdx]);
         resolved = true;
         allLines[lastIdx] = allLines[lastIdx]
           .replace(END_CONSENSUS_RE, '')
@@ -194,6 +293,7 @@ export function parseDebateMarkdown(rawContent: string): ParsedDebateResult {
     const content = allLines.join('\n').trim();
     if (currentMsg.isConsensus) {
       resolved = true;
+      currentMsg.consensusType = currentMsg.consensusType ?? 'resolved';
     }
 
     participantSet.add(currentMsg.role);
@@ -207,6 +307,9 @@ export function parseDebateMarkdown(rawContent: string): ParsedDebateResult {
       kind: currentMsg.kind || 'Trao đổi',
       content,
       isConsensus: currentMsg.isConsensus,
+      ...(currentMsg.isConsensus && currentMsg.consensusType
+        ? { consensusType: currentMsg.consensusType }
+        : {}),
     });
 
     currentMsg = null;
@@ -236,23 +339,29 @@ export function parseDebateMarkdown(rawContent: string): ParsedDebateResult {
       standaloneMatch &&
       (currentMsg === null || standaloneMatch[1].length <= currentMsg.roleIndent)
     ) {
+      const cType = detectConsensusType(line);
       resolved = true;
       if (currentMsg) {
         currentMsg.isConsensus = true;
+        currentMsg.consensusType = cType;
         flushCurrent();
       } else if (!roundHasBoundarySinceLastMsg && messages.length > 0) {
         messages[messages.length - 1].isConsensus = true;
+        messages[messages.length - 1].consensusType = cType;
       }
       continue;
     }
 
     if (HEADING_CONSENSUS_RE.test(line)) {
+      const cType = detectConsensusType(line);
       resolved = true;
       if (currentMsg) {
         currentMsg.isConsensus = true;
+        currentMsg.consensusType = cType;
         flushCurrent();
       } else if (!roundHasBoundarySinceLastMsg && messages.length > 0) {
         messages[messages.length - 1].isConsensus = true;
+        messages[messages.length - 1].consensusType = cType;
       }
       roundHasBoundarySinceLastMsg = true;
       continue;
@@ -342,6 +451,9 @@ export function parseDebateMarkdown(rawContent: string): ParsedDebateResult {
         const endHasConsensus = END_CONSENSUS_RE.test(contentPart);
         const hasConsensusTag =
           metaHasConsensus || startHasConsensus || endHasConsensus;
+        const consensusType = hasConsensusTag
+          ? detectConsensusType(`${metaPart} ${contentPart}`)
+          : undefined;
 
         let cleanContent = contentPart;
         if (startHasConsensus) {
@@ -360,6 +472,7 @@ export function parseDebateMarkdown(rawContent: string): ParsedDebateResult {
           firstLine: cleanContent,
           continuationLines: [],
           isConsensus: hasConsensusTag,
+          ...(consensusType ? { consensusType } : {}),
         };
         continue;
       }

@@ -1,4 +1,4 @@
-import { FolderPlus, Trash2, X } from 'lucide-react';
+import { Check, Copy, FolderPlus, Trash2, X } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import type { ProjectActionResult } from '../hooks/useTasksData';
 import type { ProjectConfig } from '../types/office';
@@ -29,10 +29,21 @@ export function ProjectModal({
   const [pathInput, setPathInput] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [copiedProjectId, setCopiedProjectId] = useState<string | null>(null);
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -139,6 +150,25 @@ export function ProjectModal({
     }
   };
 
+  const handleCopyOnboardCmd = async (
+    projId: string,
+    cmd: string
+  ): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(cmd);
+      if (copyTimerRef.current !== null) {
+        clearTimeout(copyTimerRef.current);
+      }
+      setCopiedProjectId(projId);
+      copyTimerRef.current = setTimeout(() => {
+        copyTimerRef.current = null;
+        setCopiedProjectId((prev) => (prev === projId ? null : prev));
+      }, 2000);
+    } catch {
+      // Bỏ qua nếu clipboard không khả dụng
+    }
+  };
+
   return (
     <div
       className="project-modal-backdrop"
@@ -222,6 +252,10 @@ export function ProjectModal({
           <ul className="project-list" data-testid="project-list">
             {projects.map((proj) => {
               const isActive = proj.id === activeProjectId;
+              const isReady = proj.hasAgentsDir !== false;
+              const safeTargetPath = proj.projectPath.replace(/(["`$])/g, '\\$1');
+              const onboardCmd = `node .agents/scripts/onboard-project.mjs --target "${safeTargetPath}" --apply`;
+              const isCopied = copiedProjectId === proj.id;
               return (
                 <li
                   key={proj.id}
@@ -236,9 +270,33 @@ export function ProjectModal({
                       {isActive && (
                         <span className="project-tag active">Đang xem</span>
                       )}
+                      <span
+                        className={`project-tag ${isReady ? 'ready' : 'uninit'}`}
+                        data-testid="project-onboard-status"
+                      >
+                        {isReady ? 'Sẵn sàng' : 'Chưa khởi tạo .agents/tasks/'}
+                      </span>
                     </div>
                     <div className="project-item-path" title={proj.tasksRoot}>
                       {proj.projectPath}
+                    </div>
+                    <div className="project-onboard-row">
+                      <code
+                        className="project-onboard-cli"
+                        data-testid="project-onboard-cli"
+                      >
+                        {onboardCmd}
+                      </code>
+                      <button
+                        type="button"
+                        className="action-btn project-copy-cmd-btn"
+                        data-testid="copy-onboard-cmd-btn"
+                        onClick={() => void handleCopyOnboardCmd(proj.id, onboardCmd)}
+                        title="Sao chép lệnh khởi tạo .agents/ cho dự án này"
+                      >
+                        {isCopied ? <Check size={12} /> : <Copy size={12} />}
+                        <span>{isCopied ? 'Đã chép' : 'Copy CLI'}</span>
+                      </button>
                     </div>
                   </div>
                   <div className="project-item-actions">

@@ -9,11 +9,19 @@ import {
 import { LiveStatusHud } from './components/LiveStatusHud';
 import { LiveToast } from './components/LiveToast';
 import { OfficeView2D } from './components/OfficeView2D';
-import { OfficeViewport3D } from './components/OfficeViewport3D';
+import {
+  OfficeViewport3D,
+  type CameraCommand,
+} from './components/OfficeViewport3D';
+import { OrgDirectoryModal } from './components/OrgDirectoryModal';
 import { PipelineBar } from './components/PipelineBar';
 import { ProjectModal } from './components/ProjectModal';
 import { TopBar } from './components/TopBar';
 import { useTasksData } from './hooks/useTasksData';
+import {
+  getCampusZoneForMember,
+  type CampusZoneId,
+} from './scene/campusLayout';
 import {
   ROLE_BY_ID,
   getDefaultDocForRole,
@@ -45,10 +53,12 @@ export function App({
   const [inspectorCollapsed, setInspectorCollapsed] = useState<boolean>(false);
 
   const [cameraPreset, setCameraPreset] = useState<CameraPresetId>(0);
-  const [cameraPresetTrigger, setCameraPresetTrigger] = useState<number>(0);
-  const [focusMeetingTrigger, setFocusMeetingTrigger] = useState<number>(0);
+  const [campusZone, setCampusZone] = useState<CampusZoneId | null>('central');
+  const [cameraCommand, setCameraCommand] = useState<CameraCommand | null>(null);
+  const cameraSeqRef = useRef<number>(0);
   const [autoFollow, setAutoFollow] = useState<boolean>(true);
   const [projectModalOpen, setProjectModalOpen] = useState<boolean>(false);
+  const [orgDirectoryOpen, setOrgDirectoryOpen] = useState<boolean>(false);
   const [projectSwitchError, setProjectSwitchError] = useState<string | null>(
     null
   );
@@ -159,15 +169,33 @@ export function App({
     return { role: null, text: null };
   }, [replayPhase, replayIndex, debateMessages, activeTask?.stage]);
 
-  const handleSelectRole = useCallback((roleId: AgentRoleId) => {
-    setAutoFollow(false);
-    setSelectedRole(roleId);
-    setSelectedDocKey(getDefaultDocForRole(roleId, activeTaskRef.current));
-    setInspectorCollapsed(false);
-    const preset = ROLE_BY_ID[roleId]?.presetKey ?? 0;
-    setCameraPreset(preset);
-    setCameraPresetTrigger((prev) => prev + 1);
-  }, []);
+  const issueCameraCommand = useCallback(
+    (
+      cmd:
+        | { kind: 'preset'; preset: CameraPresetId }
+        | { kind: 'meeting' }
+        | { kind: 'zone'; zoneId: CampusZoneId }
+        | { kind: 'member'; memberId: string }
+    ) => {
+      cameraSeqRef.current += 1;
+      setCameraCommand({ ...cmd, seq: cameraSeqRef.current });
+    },
+    []
+  );
+
+  const handleSelectRole = useCallback(
+    (roleId: AgentRoleId) => {
+      setAutoFollow(false);
+      setSelectedRole(roleId);
+      setSelectedDocKey(getDefaultDocForRole(roleId, activeTaskRef.current));
+      setInspectorCollapsed(false);
+      const preset = ROLE_BY_ID[roleId]?.presetKey ?? 0;
+      setCameraPreset(preset);
+      setCampusZone('central');
+      issueCameraCommand({ kind: 'preset', preset });
+    },
+    [issueCameraCommand]
+  );
 
   const handleFocusStep = useCallback(
     (roleId: AgentRoleId, docKey: DocumentKey) => {
@@ -178,24 +206,27 @@ export function App({
       setInspectorCollapsed(false);
       const preset = ROLE_BY_ID[roleId]?.presetKey ?? 0;
       setCameraPreset(preset);
-      setCameraPresetTrigger((prev) => prev + 1);
+      setCampusZone('central');
+      issueCameraCommand({ kind: 'preset', preset });
     },
-    []
+    [issueCameraCommand]
   );
 
   const handleOpenMeetingChat = useCallback(() => {
     setInspectorTab('chat');
     setInspectorCollapsed(false);
-    setFocusMeetingTrigger((prev) => prev + 1);
-  }, []);
+    setCampusZone('central');
+    issueCameraCommand({ kind: 'meeting' });
+  }, [issueCameraCommand]);
 
   const handleStartReplay = useCallback(() => {
     if (debateMessages.length === 0) return;
     setReplayPaused(false);
     setReplayIndex(0);
     setReplayPhase('entering');
-    setFocusMeetingTrigger((prev) => prev + 1);
-  }, [debateMessages.length]);
+    setCampusZone('central');
+    issueCameraCommand({ kind: 'meeting' });
+  }, [debateMessages.length, issueCameraCommand]);
 
   const handleStopReplay = useCallback(() => {
     setReplayPhase('idle');
@@ -203,26 +234,58 @@ export function App({
     setReplayPaused(false);
   }, []);
 
-  const handleSelectCameraPreset = useCallback((preset: CameraPresetId) => {
-    if (preset !== 0) {
-      setAutoFollow(false);
-    }
-    setCameraPreset(preset);
-    setCameraPresetTrigger((prev) => prev + 1);
-  }, []);
+  const handleSelectCameraPreset = useCallback(
+    (preset: CameraPresetId) => {
+      if (preset !== 0) {
+        setAutoFollow(false);
+      }
+      setCampusZone('central');
+      setCameraPreset(preset);
+      issueCameraCommand({ kind: 'preset', preset });
+    },
+    [issueCameraCommand]
+  );
 
   const handleResetCamera = useCallback(() => {
+    setCampusZone('central');
     setCameraPreset(0);
-    setCameraPresetTrigger((prev) => prev + 1);
-  }, []);
+    issueCameraCommand({ kind: 'preset', preset: 0 });
+  }, [issueCameraCommand]);
+
+  const handleSelectCampusZone = useCallback(
+    (zoneId: CampusZoneId) => {
+      if (zoneId !== 'central') {
+        setAutoFollow(false);
+      } else {
+        setCameraPreset(0);
+      }
+      setCampusZone(zoneId);
+      issueCameraCommand({ kind: 'zone', zoneId });
+    },
+    [issueCameraCommand]
+  );
+
+  const handleFocusMember = useCallback(
+    (memberId: string, baseRole: AgentRoleId) => {
+      setAutoFollow(false);
+      setSelectedRole(baseRole);
+      setSelectedDocKey(getDefaultDocForRole(baseRole, activeTaskRef.current));
+      setInspectorCollapsed(false);
+      setCampusZone(getCampusZoneForMember(memberId));
+      issueCameraCommand({ kind: 'member', memberId });
+    },
+    [issueCameraCommand]
+  );
 
   const handleFocusMeetingRoom = useCallback(() => {
     setAutoFollow(false);
-    setFocusMeetingTrigger((prev) => prev + 1);
-  }, []);
+    setCampusZone('central');
+    issueCameraCommand({ kind: 'meeting' });
+  }, [issueCameraCommand]);
 
   const handleUserCameraControl = useCallback(() => {
     setAutoFollow(false);
+    setCampusZone(null);
   }, []);
 
   const handleWebGLUnavailable = useCallback((reason: string) => {
@@ -247,7 +310,7 @@ export function App({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (projectModalOpen) {
+      if (projectModalOpen || orgDirectoryOpen) {
         return;
       }
       const target = event.target as HTMLElement | null;
@@ -270,7 +333,7 @@ export function App({
     return () => {
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [handleSelectCameraPreset, projectModalOpen]);
+  }, [handleSelectCameraPreset, orgDirectoryOpen, projectModalOpen]);
 
   const showEmptyLiveState =
     tasksData.dataMode === 'live' && tasksData.liveTasks.length === 0;
@@ -296,6 +359,15 @@ export function App({
           setProjectSwitchError(null);
           setProjectModalOpen(true);
         }}
+        onOpenOrgDirectory={() => setOrgDirectoryOpen(true)}
+      />
+
+      <OrgDirectoryModal
+        open={orgDirectoryOpen}
+        task={activeTask}
+        onClose={() => setOrgDirectoryOpen(false)}
+        onSelectBaseRole={handleSelectRole}
+        onFocusMember={handleFocusMember}
       />
 
       <ProjectModal
@@ -367,21 +439,22 @@ export function App({
               <OfficeViewport3D
                 task={activeTask}
                 selectedRole={selectedRole}
-                cameraPreset={cameraPreset}
-                cameraPresetTrigger={cameraPresetTrigger}
-                focusMeetingTrigger={focusMeetingTrigger}
+                cameraCommand={cameraCommand}
                 autoFollow={autoFollow}
                 meetingRoles={meetingRoles}
                 overrideMeetingRoles={replayPhase !== 'idle'}
                 speakerRole={activeSpeaker.role}
                 speakerText={activeSpeaker.text}
                 onSelectRole={handleSelectRole}
+                onSelectMember={handleFocusMember}
                 onUserCameraControl={handleUserCameraControl}
                 onWebGLUnavailable={handleWebGLUnavailable}
               />
               <FloatingCameraDock
                 cameraPreset={cameraPreset}
                 onSelectCameraPreset={handleSelectCameraPreset}
+                activeZone={campusZone}
+                onSelectCampusZone={handleSelectCampusZone}
                 autoFollow={autoFollow}
                 onToggleAutoFollow={() => setAutoFollow((prev) => !prev)}
                 onFocusMeetingRoom={handleFocusMeetingRoom}
@@ -397,6 +470,7 @@ export function App({
               speakerRole={activeSpeaker.role}
               speakerText={activeSpeaker.text}
               onSelectRole={handleSelectRole}
+              onSelectMember={handleFocusMember}
             />
           )}
         </div>

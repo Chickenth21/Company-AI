@@ -1,0 +1,11 @@
+{
+  "name": "ai-company",
+  "displayName": "AI Company (Công Ty AI)",
+  "version": "2.1.0",
+  "description": "Đội ngũ 17 nhân sự AI tự chủ thuộc 4 Khối (Tech, Creative, Business/Marketing, Mixed) vận hành qua cờ #task / #do, #doall / #taskall, #council với Test-First Pre-Flight, CLI Hard Gates và ngắt mạch 3 vòng.",
+  "suggestedPrompts": [
+    "#do phân tích, phản biện và triển khai tính năng mới cho dự án này",
+    "#doall thiết kế đa phương án, đối chiếu trọng tài và nghiệm thu chặt chẽ",
+    "#council họp hội đồng đa góc và xuất 01c-council-synthesis.md cho quyết định lớn"
+  ]
+}

@@ -21,6 +21,29 @@ import type {
 const RECONNECT_DELAYS_MS = [1000, 2000, 4000, 8000] as const;
 const TOAST_AUTO_DISMISS_MS = 3500;
 const FOCUS_DEBOUNCE_MS = 150;
+const STAGE_STARTED_STORAGE_PREFIX = 'ai-office:stage-started:';
+
+function readStageStartedAt(storageKey: string): string | null {
+  if (typeof sessionStorage === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem(storageKey);
+    if (!raw) return null;
+    const ms = Date.parse(raw);
+    if (Number.isNaN(ms) || ms > Date.now()) return null;
+    return raw;
+  } catch {
+    return null;
+  }
+}
+
+function writeStageStartedAt(storageKey: string, value: string): void {
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    sessionStorage.setItem(storageKey, value);
+  } catch {
+    // Bỏ qua khi sessionStorage bị chặn hoặc đầy
+  }
+}
 
 export interface ProjectActionResult {
   ok: boolean;
@@ -79,6 +102,7 @@ export function useTasksData(initialMode: DataMode = 'live'): UseTasksDataResult
   const requestSeqRef = useRef<number>(0);
   const projectActionSeqRef = useRef<number>(0);
   const fetchAbortRef = useRef<AbortController | null>(null);
+  const lastPayloadSigRef = useRef<string | null>(null);
   const knownTaskStagesRef = useRef<Map<string, WorkflowStage> | null>(null);
   const selectedTaskSlugRef = useRef<string | null>(null);
   selectedTaskSlugRef.current = selectedTaskSlug;
@@ -101,6 +125,7 @@ export function useTasksData(initialMode: DataMode = 'live'): UseTasksDataResult
       fetchAbortRef.current = null;
     }
     activeProjectIdRef.current = nextProjectId;
+    lastPayloadSigRef.current = null;
     prevLiveSnapRef.current = null;
     stageAnchorRef.current = null;
     knownTaskStagesRef.current = null;
@@ -161,6 +186,18 @@ export function useTasksData(initialMode: DataMode = 'live'): UseTasksDataResult
         activeProjectIdRef.current = payload.projectId;
         setActiveProjectId(payload.projectId);
       }
+
+      const projectKey = payload.projectId ?? activeProjectIdRef.current ?? 'default';
+      const payloadSig = `${projectKey}::${payload.tasks.map((t) => `${t.slug}:${t.contentHash}`).join('|')}`;
+      if (
+        lastPayloadSigRef.current === payloadSig &&
+        knownTaskStagesRef.current !== null
+      ) {
+        setLastSyncAt(payload.serverTime ?? new Date().toISOString());
+        setConnectionStatus('connected');
+        return;
+      }
+      lastPayloadSigRef.current = payloadSig;
 
       const prevMap = knownTaskStagesRef.current;
       const nextMap = new Map<string, WorkflowStage>(
@@ -342,6 +379,10 @@ export function useTasksData(initialMode: DataMode = 'live'): UseTasksDataResult
         const parsed = JSON.parse(event.data) as TasksPayload;
         if (!cancelled) {
           requestSeqRef.current += 1;
+          if (fetchAbortRef.current) {
+            fetchAbortRef.current.abort();
+            fetchAbortRef.current = null;
+          }
           applyTasksPayload(parsed);
         }
       } catch {
@@ -353,7 +394,13 @@ export function useTasksData(initialMode: DataMode = 'live'): UseTasksDataResult
       try {
         const parsed = JSON.parse(event.data) as ProjectsPayload;
         if (!cancelled) {
-          requestSeqRef.current += 1;
+          if (
+            activeProjectIdRef.current !== null &&
+            parsed.activeProjectId &&
+            parsed.activeProjectId !== activeProjectIdRef.current
+          ) {
+            requestSeqRef.current += 1;
+          }
           applyProjectsPayload(parsed);
         }
       } catch {
@@ -652,25 +699,33 @@ export function useTasksData(initialMode: DataMode = 'live'): UseTasksDataResult
 
     const projectScope = dataMode === 'live' ? activeProjectId ?? 'default' : 'demo';
     const nextKey = `${dataMode}:${projectScope}:${activeTask.slug}:${activeTask.stage}`;
+    const storageKey = `${STAGE_STARTED_STORAGE_PREFIX}${nextKey}`;
     const prevAnchor = stageAnchorRef.current;
 
     if (prevAnchor && prevAnchor.key === nextKey) {
       return;
     }
 
-    let startedAt = new Date().toISOString();
+    const persistedStartedAt = readStageStartedAt(storageKey);
+    let startedAt = persistedStartedAt ?? new Date().toISOString();
     const isSameTaskTransition = Boolean(
       prevAnchor &&
         prevAnchor.key.startsWith(`${dataMode}:${projectScope}:${activeTask.slug}:`)
     );
 
-    if (!isSameTaskTransition && dataMode === 'live' && activeTask.updatedAt) {
+    if (
+      !persistedStartedAt &&
+      !isSameTaskTransition &&
+      dataMode === 'live' &&
+      activeTask.updatedAt
+    ) {
       const parsedMs = Date.parse(activeTask.updatedAt);
       if (!Number.isNaN(parsedMs) && parsedMs <= Date.now()) {
         startedAt = new Date(parsedMs).toISOString();
       }
     }
 
+    writeStageStartedAt(storageKey, startedAt);
     stageAnchorRef.current = {
       key: nextKey,
       slug: activeTask.slug,

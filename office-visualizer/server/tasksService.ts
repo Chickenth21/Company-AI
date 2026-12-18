@@ -17,8 +17,10 @@ const TRUNCATED_SUFFIX =
 
 const DOCUMENT_WHITELIST: ReadonlyArray<{ key: DocumentKey; fileName: string }> = [
   { key: 'status', fileName: 'status.md' },
+  { key: 'master_brief', fileName: '00-master-brief.md' },
   { key: 'brd', fileName: '01-brd.md' },
   { key: 'debate_log', fileName: '01b-debate-log.md' },
+  { key: 'council_synthesis', fileName: '01c-council-synthesis.md' },
   { key: 'tech_spec', fileName: '02-tech-spec.md' },
   { key: 'dev_handoff', fileName: '02b-dev-handoff.md' },
   { key: 'review_report', fileName: '03-review-report.md' },
@@ -301,6 +303,7 @@ export async function loadTaskBySlug(
     slug,
     title: parsed.title,
     flow: parsed.flow,
+    ...(parsed.department ? { department: parsed.department } : {}),
     stage: parsed.stage,
     gate1Approved: parsed.gate1Approved,
     gate2Approved: parsed.gate2Approved,

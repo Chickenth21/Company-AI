@@ -26,17 +26,24 @@ export interface TaskStaffRoster {
   allExtendedMembers: ExtendedStaffMember[];
 }
 
-const FLOW_FIELD_RE =
+const FLOW_FIELD_RE = /^\s*-\s*\*\*Luồng:?\*\*\s*:?\s*(.+)$/im;
+const TASK_TYPE_FIELD_RE =
+  /^\s*-\s*\*\*(?:Loại tác vụ|Loại luồng):?\*\*\s*:?\s*(.+)$/im;
+const COMBINED_FLOW_RE =
   /^\s*-\s*\*\*(?:Luồng|Loại tác vụ|Loại luồng):?\*\*\s*:?\s*(.+)$/im;
+const AUDIT_VALUE_RE = /(review|audit|kiểm toán)/i;
 const TEST_PLAN_HEADING_RE = /^\s*#{1,6}\s*0\.\s*Test\s*Plan\b/im;
 const ALLOWED_FILES_HEADING_RE = /^\s*#{1,6}\s*Allowed\s+Files\b/i;
 const ANY_HEADING_RE = /^\s*#{1,6}\s+/;
 const FILE_BULLET_RE = /^\s*(?:[-*+]|\d+\.)\s+\S/;
 const DOALL_FLOW_RE = /(?:đa\s*phương\s*án|#?doall|#?taskall)/i;
 const ARCHITECT_AB_RE = /\barchitect\s+[ab]\b/i;
+const ARCHITECT_LABEL_RE = /^Architect\s+[AB]$/i;
 const PARALLEL_REVIEW_RE =
   /chế\s*độ[\s:*`]*3\s*góc|3\s*góc\s*song\s*song|góc\s*[①②③123]|reviewer\s*[①②③123]/i;
+const REVIEWER_LABEL_RE = /^Reviewer\s*[①②③123]$/i;
 const DEV_SLOT_RE = /\bdev(?:eloper)?\s*[123①②③](?!\w)/i;
+const DEV_LABEL_RE = /^Dev\s*[123]$/i;
 const DEV3_SLOT_RE = /\bdev(?:eloper)?\s*[3③](?!\w)/i;
 
 function stripHtmlComments(raw: string): string {
@@ -50,7 +57,11 @@ export function isAuditTask(task: TaskSnapshot | null): boolean {
   if (!task) return false;
   const statusContent = stripHtmlComments(task.documents?.status?.content ?? '');
   const flowMatch = statusContent.match(FLOW_FIELD_RE);
-  if (flowMatch?.[1] && /(review|audit|kiểm toán)/i.test(flowMatch[1])) {
+  if (flowMatch?.[1] && AUDIT_VALUE_RE.test(flowMatch[1])) {
+    return true;
+  }
+  const typeMatch = statusContent.match(TASK_TYPE_FIELD_RE);
+  if (typeMatch?.[1] && AUDIT_VALUE_RE.test(typeMatch[1])) {
     return true;
   }
   return Boolean(
@@ -119,7 +130,7 @@ export function deriveExtendedStaff(
   const reviewContent = stripHtmlComments(task.documents?.review_report?.content ?? '');
   const testContent = stripHtmlComments(task.documents?.test_report?.content ?? '');
 
-  const flowValue = statusContent.match(FLOW_FIELD_RE)?.[1] ?? '';
+  const flowValue = statusContent.match(COMBINED_FLOW_RE)?.[1] ?? '';
   const isAudit = isAuditTask(task);
 
   const hasTestPlan = TEST_PLAN_HEADING_RE.test(testContent);
@@ -131,7 +142,9 @@ export function deriveExtendedStaff(
     ARCHITECT_AB_RE.test(specContent) ||
     Boolean(
       task.debateMessages?.some(
-        (m) => m.role === 'architect' && Boolean(m.speakerLabel)
+        (m) =>
+          m.role === 'architect' &&
+          Boolean(m.speakerLabel && ARCHITECT_LABEL_RE.test(m.speakerLabel))
       )
     );
 
@@ -139,7 +152,9 @@ export function deriveExtendedStaff(
     PARALLEL_REVIEW_RE.test(reviewContent) ||
     Boolean(
       task.debateMessages?.some(
-        (m) => m.role === 'reviewer' && Boolean(m.speakerLabel)
+        (m) =>
+          m.role === 'reviewer' &&
+          Boolean(m.speakerLabel && REVIEWER_LABEL_RE.test(m.speakerLabel))
       )
     ) ||
     (!isAudit &&
@@ -187,7 +202,9 @@ export function deriveExtendedStaff(
     DEV_SLOT_RE.test(debateContent) ||
     Boolean(
       task.debateMessages?.some(
-        (m) => m.role === 'dev' && Boolean(m.speakerLabel)
+        (m) =>
+          m.role === 'dev' &&
+          Boolean(m.speakerLabel && DEV_LABEL_RE.test(m.speakerLabel))
       )
     );
   const devState = getRoleVisualState(
